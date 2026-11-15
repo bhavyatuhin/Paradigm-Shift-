@@ -926,7 +926,7 @@ addEventListener("pointerdown",()=>{if(performance.now()-st.t0<6000&&!st.skip){s
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("on");io.unobserve(e.target)}}),{threshold:.2});document.querySelectorAll(".sec .rv").forEach(e=>io.observe(e));
 if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
 </script><script>/* =====================================================================================================
-   EARTH ANALOG EXPLORER — OFFLINE SCIENCE ASSISTANT
+   Paradigm Shift — OFFLINE SCIENCE ASSISTANT
    A knowledge-based assistant that runs entirely in this page: no language model, API key, backend or network.
    Layout (extend by adding entries in section 4; nothing else needs to change):
      1 utilities   2 application state   3 language layer (normalise, spell-fix, entities, memory)
@@ -4115,17 +4115,19 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
   window.EAEGlobeControls = { zoomBy, reset: resetGlobe, zoom: () => st.zm };
 })();
 </script><script>/* =====================================================================================================
-   EARTH ANALOG EXPLORER — MAP VIEW AND GROUND VIEW
+   Paradigm Shift — MAP VIEW AND GROUND VIEW
    Adds a 2D map (Leaflet, loaded on demand) beside the 3D globe, and a Ground View panel with real, geotagged
    photographs. Free services only, no keys, no backend. Sections:
      1 data registry (map layers, landing sites, link builders)   2 helpers   3 Leaflet loading + map lifecycle
      4 Earth markers + selection   5 Mars/Moon surface view   6 Ground View (Wikimedia Commons search + gallery)
      7 wiring (toggle, dock, state hooks)
-   Honesty rules enforced here: photographs are only shown as "at / near this point" when their Wikimedia Commons
-   geotag is within the stated distance; keyword matches are never shown as photos (only offered as search links);
-   satellite and map images are kept out of the ground-level gallery; candidate scores stay simulated.
-   NOTHING in this file has been verified against the live services from the build environment (no network there).
-   ===================================================================================================== */
+  
+   =Scientific integrity safeguards:
+- Ground-level photographs are displayed as location-associated only when their Wikimedia Commons geotags fall within the stated distance of the candidate coordinates.
+- Keyword matches are presented as search links, never misrepresented as verified photographs.
+- Satellite imagery and map layers are kept separate from ground-level photographic evidence.
+- Candidate scores in the default global screening remain illustrative and simulated; they are not validated scientific measurements.
+- External service integrations require live verification. Successful operation and data retrieval must be confirmed independently before results are presented as verified observations.==================================================================================================== */
 (() => {
   "use strict";
   const Q = (s) => document.querySelector(s);
