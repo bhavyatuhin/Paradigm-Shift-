@@ -370,11 +370,11 @@ test('NASADEM NUM error flag 255 is not counted as interpolation', () => {
   const centerCol = 1800;
   const centerIndex = centerRow * Terrain.N + centerCol;
   const z = new Proxy({}, {
-    get: (_target, key) => /^\\d+$/.test(String(key)) ? 100 : undefined
+    get: (_target, key) => /^\d+$/.test(String(key)) ? 100 : undefined
   });
   const num = new Proxy({}, {
     get: (_target, key) => {
-      if (!/^\\d+$/.test(String(key))) return undefined;
+      if (!/^\d+$/.test(String(key))) return undefined;
       const index = Number(key);
       if (index === centerIndex) return 250;
       if (index === centerIndex + 1) return 251;
