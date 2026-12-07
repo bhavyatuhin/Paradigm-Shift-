@@ -1,48 +1,68 @@
 # Paradigm Shift
 
-**A browser-based prototype for exploring Earth environments as analogs for Moon and Mars surface operations.**
+**A research prototype for exploring environmental similarities between selected Earth locations and selected lunar or Martian regions.**
 
-## Live demo
+## Branch and deployment status
 
-After enabling GitHub Pages, the URL will be:
+- `main` remains the original public-facing prototype and is intentionally preserved.
+- `scientific-rebuild` is the isolated engineering and validation branch.
+- The scientific rebuild has **not** been promoted to `main` or deployed. Do not treat this branch's experimental workflows as a validated public discovery system.
 
-`https://YOUR-GITHUB-USERNAME.github.io/paradigm-shift/`
+## What is implemented on `scientific-rebuild`
 
-Replace `YOUR-GITHUB-USERNAME` with the repository owner's GitHub username.
+- Independently testable observation, unit-normalization, temporal, uncertainty, provenance, matching, profile, reporting and NASADEM terrain modules under `science/`.
+- A deterministic matching engine that distinguishes similarity, evidence coverage, data quality and mission-suitability constraints. Missing, invalid, incompatible and synthetic observations are not silently scored as zero.
+- Terrain derivatives that record native cell spacing, requested physical baseline, achieved directional baselines and output sampling spacing.
+- Explicit metadata gates for imported planetary geographic grids.
+- A narrow, label-driven MOLA MEGDR 128 px/degree PDS3 crop converter. It requires paired MEGT elevation and MEGC observation-count products, validates their metadata and geometry, masks bins below the stated count threshold, and writes a checksum/provenance manifest.
+- Browser-side NASA POWER and Open-Meteo climate adapters with strict unit checks. Open-Meteo is pinned to ERA5; monthly/daily candidate comparisons require the same complete 2015–2024 window, and missing daily precipitation is not prorated.
+- Regression tests and GitHub Actions for the scientific modules, inline application syntax, climate-source contracts and MOLA converter.
 
-## Publish with GitHub Pages
+## Scientific scope and limitations
 
-1. Create or open a **public** GitHub repository named `paradigm-shift`.
-2. Upload the contents of this folder to the repository root. Make sure `index.html` is at the root (not inside another folder).
-3. Open **Settings → Pages**.
-4. Under **Build and deployment**, choose **Deploy from a branch**.
-5. Select branch `main` and folder `/ (root)`, then **Save**.
-6. Wait for GitHub Pages to finish publishing. The URL appears in Settings → Pages.
+This is **not** a validated planetary site-selection system.
 
-## Important scientific scope and limitations
+- The default global scan remains illustrative/simulated. Its candidate scores and highlighted cells are not real discoveries.
+- Real-data discovery is a separate workflow. NASA POWER and Open-Meteo values are reanalysis/model outputs, not direct station or satellite measurements at each requested coordinate.
+- Live NASA POWER and Open-Meteo response shapes have not yet been independently verified end-to-end from the browser. The source adapters reject responses that do not meet their current contracts.
+- No real NASADEM, MOLA or LOLA tile has yet been processed and checked as an integration fixture in this branch. Current terrain and PDS converter tests use synthetic test fixtures only.
+- The MOLA converter supports only the documented MOLA MEGDR 128 px/degree PDS3 MEGT/MEGC product form. It does not yet support PDS4 labels, LOLA products, projected polar grids or automatic browser import of manifests.
+- Numeric LOLA terrain import is not implemented. Planetary map layers are visual context, not numeric elevation.
+- Earth and Mars temperature are not scored against each other until the measurands and temporal/spatial support are compatible. A terrestrial UNEP aridity index is not treated as a validated Mars dryness measure.
+- Planetary terrain distributions still need a defensible matched-scale comparison method, and independent scientific validation and sensitivity analysis remain open.
+- Similarity is not a probability, confidence estimate, landing-safety assessment or mission-suitability determination. No result should be described as proof that an Earth location is equivalent to a planetary site.
 
-This is a prototype, not a validated planetary site-selection system.
+Read:
+- [Scientific baseline audit](docs/SCIENTIFIC_AUDIT.md)
+- [Scientific rebuild plan](docs/SCIENTIFIC_REBUILD_PLAN.md)
+- [Science module notes](science/README.md)
+- [MOLA converter instructions and supported product scope](tools/README.md)
 
-- The default global scan uses an illustrative/simulated grid. Do not describe its scores or highlighted cells as measured NASA observations.
-- The separate **Real discovery** workflow accepts candidate coordinates and can request NASA POWER monthly climate data from the browser. The handoff records that live NASA POWER responses had **not** been verified at the time it was written; test the live probe before relying on retrieved results.
-- NASADEM terrain analysis requires the user to import compatible elevation tiles. Coverage is limited to approximately 60°N–56°S.
-- Numeric MOLA (Mars) and LOLA (Moon) elevation data are not bundled. The planetary reference workflow requires imported ASCII-grid data.
-- Map layers are visual context, not numeric elevation or validated scientific measurements.
-- The ranking is a similarity measure under researcher-defined targets and tolerances. It is not a probability, confidence estimate, landing-safety assessment, or mission-suitability determination.
-- Missing or incompatible evidence should remain missing; do not treat it as zero.
+## Run the tests
 
-See [`docs/DEVELOPMENT_HANDOFF.md`](docs/DEVELOPMENT_HANDOFF.md) for architecture, prior tests, known limitations and the exact version history.
+Requirements: Node.js 20+ and Python 3.12+.
+
+```sh
+npm run test:science
+python -m unittest discover -s tests -p 'test_*.py'
+```
+
+GitHub Actions runs both commands on pushes to `scientific-rebuild` and on pull requests targeting `main` or `scientific-rebuild`.
+
+All numeric fixtures in the tests are synthetic and are labelled as test-only. They are not project evidence.
 
 ## Project files
 
-- `index.html` — latest handoff-designated working app (`Paradigm_Shift_2.html`), renamed for static hosting.
-- `tests/` — previously used Node/Playwright test scripts. Their fixtures are synthetic; they are not proof of real NASA data integration.
-- `docs/DEVELOPMENT_HANDOFF.md` — detailed development handoff.
+- `index.html` — browser application and its UI workflows.
+- `science/` — pure scientific modules used by the application.
+- `tests/` — Node and Python regression tests.
+- `tools/` — data preparation utilities.
+- `docs/` — audit findings and rebuild plan.
 
 ## Attribution and third-party services
 
-The application loads some libraries, fonts, and map resources from third-party hosts. An internet connection is required for those resources. Review and preserve third-party licenses and source attributions before redistribution. The project handoff notes that the globe texture is from Solar System Scope under CC BY 4.0; confirm the in-app attribution and license requirements in the published copy.
+The application uses third-party libraries, fonts, map resources and scientific data services. Preserve the source attribution and applicable licenses for each product. The MOLA converter retains input-file and output-grid SHA-256 checksums in its manifest. Check the current product-specific license and attribution requirements before redistributing any downloaded data.
 
 ## License
 
-No license file was supplied in the recovered handoff package. Add the license required by the challenge/submission terms before claiming the repository is open-source under a particular license.
+No project license has been selected. Do not describe this repository as open source under a specific license until an appropriate license file is added and checked against the challenge/submission terms.
