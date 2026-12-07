@@ -262,6 +262,38 @@ test('terrain analysis derives the expected slope of a synthetic plane', () => {
     'expected ' + expected + '°, got ' + result.calculated.mean_slope_deg + '°');
 });
 
+test('NASADEM NUM error flag 255 is not counted as interpolation', () => {
+  const centerRow = 1800;
+  const centerCol = 1800;
+  const centerIndex = centerRow * Terrain.N + centerCol;
+  const z = new Proxy({}, {
+    get: (_target, key) => /^\\d+$/.test(String(key)) ? 100 : undefined
+  });
+  const num = new Proxy({}, {
+    get: (_target, key) => {
+      if (!/^\\d+$/.test(String(key))) return undefined;
+      const index = Number(key);
+      if (index === centerIndex) return 250;
+      if (index === centerIndex + 1) return 251;
+      if (index === centerIndex + 2) return 255;
+      return 1;
+    }
+  });
+  const result = Terrain.analyseSite(
+    { id: 'num-flags', name: 'NUM quality fixture', lat: 0.5, lon: 0.5, radiusKm: 0.07 },
+    [{ lat0: 0, lon0: 0, z, num, name: 'n00e000.hgt' }],
+    { minCoverage: 0.9, now: '2026-12-08' }
+  );
+  assert.equal(result.status, 'ok');
+  assert.equal(result.coverage.numClassCounts['250'], 1);
+  assert.equal(result.coverage.numClassCounts['251'], 1);
+  assert.equal(result.coverage.numClassCounts['255'], 1);
+  assert.equal(result.coverage.numErrorCells, 1);
+  assert.ok(Math.abs(result.coverage.interpolatedFraction - 2 / result.coverage.expected) < 1e-12);
+  assert.ok(Math.abs(result.coverage.numErrorFraction - 1 / result.coverage.expected) < 1e-12);
+  assert.ok(result.reasons.some((reason) => /ERROR \(255\)/.test(reason)));
+});
+
 test('terrain tile naming and invalid HGT byte length are checked', () => {
   assert.deepEqual(Terrain.parseTileName('NASADEM_HGT_n24w070.hgt'), { lat0: 24, lon0: -70 });
   assert.equal(Terrain.parseTileName('not-a-tile.hgt'), null);
