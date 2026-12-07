@@ -331,7 +331,15 @@ test('planetary terrain observations preserve body, dataset, frame and scale pro
     verticalDatum: 'Mars reference radius (test fixture)',
     timeStart: '1999-01-01',
     timeEnd: '2001-01-01',
-    radiusM: Terrain.RADII.Mars
+    radiusM: Terrain.RADII.Mars,
+    manifest: {
+      schema: 'paradigm-shift.mola-megdr-crop.v1',
+      dataSemantics: 'Median observed topography; count-zero bins masked.',
+      sourceFiles: [{ name: 'MEGT.LBL', sha256: 'a'.repeat(64) }],
+      countMask: { countProductId: 'MEGC-MARS-TEST', minimumObservationsPerBin: 1, validFraction: 0.8 },
+      outputGrid: { sha256: 'b'.repeat(64) },
+      limitations: ['Synthetic fixture: count-zero bins are masked.']
+    }
   };
   const parsed = Terrain.parseAscGrid(ascii, meta);
   assert.equal(parsed.ok, true);
@@ -346,6 +354,12 @@ test('planetary terrain observations preserve body, dataset, frame and scale pro
   assert.equal(slope.provenance.datasetId, 'MOLA-MEGDR-128');
   assert.equal(slope.location.coordinateSystem, meta.coordinateSystem);
   assert.equal(slope.time.start, '1999-01-01');
+  assert.equal(slope.provenance.sourceManifestSchema, 'paradigm-shift.mola-megdr-crop.v1');
+  assert.equal(slope.provenance.countMask.validFraction, 0.8);
+  assert.equal(slope.provenance.sourceFiles[0].sha256, 'a'.repeat(64));
+  assert.equal(slope.provenance.outputGridChecksum, 'b'.repeat(64));
+  assert.ok(slope.processingHistory.some((step) => step.step === 'quality-mask'));
+  assert.ok(slope.limitations.includes('Synthetic fixture: count-zero bins are masked.'));
   assert.equal(slope.spatialResolution.unit, 'm');
   assert.ok(Math.abs(slope.spatialResolution.value - result.provenance.slopeBaselineM) < 0.01);
   assert.equal(Core.validateObservation(slope).valid, true);
