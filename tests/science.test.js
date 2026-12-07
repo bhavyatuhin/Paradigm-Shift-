@@ -55,6 +55,22 @@ function makeProfile() {
   };
 }
 
+function makePlanetMeta(body = 'Mars', dataset = 'Synthetic planetary DEM', datasetId = 'TEST-PLANET-DEM') {
+  return {
+    body,
+    dataset,
+    datasetId,
+    version: 'test-fixture-v1',
+    sourceUrl: 'https://example.org/test-planet-dem',
+    coordinateSystem: 'IAU test coordinate system',
+    latitudeType: 'planetocentric',
+    longitudeDirection: 'east',
+    valueUnit: 'm',
+    verticalDatum: 'test body reference datum',
+    radiusM: body === 'Moon' ? Terrain.RADII.Moon : Terrain.RADII.Mars
+  };
+}
+
 test('data core converts Celsius to Kelvin using an explicit unit rule', () => {
   const result = Core.convertValue('temperature_mean', 0, 'C');
   assert.equal(result.ok, true);
@@ -199,7 +215,7 @@ test('terrain analysis derives the expected slope of a synthetic plane', () => {
   const result = Terrain.analysePlanetSite(
     { id: 'plane', name: 'Synthetic plane', lat: 0, lon: 0, radiusKm: 0.2 },
     parsed.grid,
-    { body: 'Mars', dataset: 'synthetic planar fixture', radiusM: Terrain.RADII.Mars },
+    makePlanetMeta('Mars', 'synthetic planar fixture', 'TEST-PLANAR-MARS'),
     { minCoverage: 0.9, stride: 1, now: '2026-12-08' }
   );
   assert.equal(result.status, 'ok');
@@ -230,7 +246,7 @@ test('global planetary grids wrap longitude across the 0/360-degree seam', () =>
   const result = Terrain.analysePlanetSite(
     { id: 'seam', name: 'Longitude seam fixture', lat: 0, lon: 0.5, radiusKm: 100 },
     parsed.grid,
-    { body: 'Moon', dataset: 'synthetic global seam fixture', radiusM: Terrain.RADII.Moon },
+    makePlanetMeta('Moon', 'synthetic global seam fixture', 'TEST-GLOBAL-MOON'),
     { minCoverage: 0.9, stride: 1, now: '2026-12-08' }
   );
   assert.equal(result.status, 'ok');
@@ -259,7 +275,7 @@ test('physical baseline selects independent strides for different native grid sc
   const coarse = constantGrid(101, 0.01, 0.505);
   assert.equal(fine.ok, true, fine.error);
   assert.equal(coarse.ok, true);
-  const meta = { body: 'Mars', dataset: 'synthetic scale fixture', radiusM: Terrain.RADII.Mars };
+  const meta = makePlanetMeta('Mars', 'synthetic scale fixture', 'TEST-SCALE-MARS');
   const site = { id: 'scale', name: 'Scale fixture', lat: 0, lon: 0, radiusKm: 1.2 };
   const a = Terrain.analysePlanetSite(site, fine.grid, meta, { minCoverage: 0.9, baselineM: 500 });
   const b = Terrain.analysePlanetSite(site, coarse.grid, meta, { minCoverage: 0.9, baselineM: 500 });
@@ -285,7 +301,7 @@ test('physical baseline compensates for longitude convergence at high latitude',
   const result = Terrain.analysePlanetSite(
     { id: 'highlat', name: 'High latitude fixture', lat: 60, lon: 0, radiusKm: 1.2 },
     parsed.grid,
-    { body: 'Mars', dataset: 'synthetic high-latitude fixture', radiusM: Terrain.RADII.Mars },
+    makePlanetMeta('Mars', 'synthetic high-latitude fixture', 'TEST-HIGHLAT-MARS'),
     { minCoverage: 0.9, baselineM: 500 }
   );
   assert.equal(result.status, 'ok');
@@ -306,6 +322,9 @@ test('planetary terrain observations preserve body, dataset, frame and scale pro
     dataset: 'MOLA MEGDR 128 px/degree',
     datasetId: 'MOLA-MEGDR-128',
     coordinateSystem: 'Mars planetocentric latitude, east-positive longitude (test metadata)',
+    latitudeType: 'planetocentric',
+    longitudeDirection: 'east',
+    valueUnit: 'm',
     provider: 'NASA PDS (test metadata)',
     version: 'test fixture',
     sourceUrl: 'https://example.org/mola-test',
@@ -330,4 +349,22 @@ test('planetary terrain observations preserve body, dataset, frame and scale pro
   assert.equal(slope.spatialResolution.unit, 'm');
   assert.ok(Math.abs(slope.spatialResolution.value - result.provenance.slopeBaselineM) < 0.01);
   assert.equal(Core.validateObservation(slope).valid, true);
+});
+
+test('planetary grids reject missing product radius and unconverted raw units', () => {
+  const ascii = [
+    'ncols 3', 'nrows 3', 'xllcorner -0.0015', 'yllcorner -0.0015',
+    'cellsize 0.001', 'NODATA_value -9999', '1 2 3', '4 5 6', '7 8 9'
+  ].join('\n');
+  const parsed = Terrain.parseAscGrid(ascii);
+  assert.equal(parsed.ok, true);
+  const missingRadius = makePlanetMeta();
+  delete missingRadius.radiusM;
+  assert.throws(() => Terrain.planetGrid(parsed.grid, missingRadius), /product-specific body reference radius/);
+  const rawDn = makePlanetMeta();
+  rawDn.valueUnit = 'DN';
+  assert.throws(() => Terrain.planetGrid(parsed.grid, rawDn), /already be converted to metres/);
+  const wrongLatitude = makePlanetMeta();
+  wrongLatitude.latitudeType = 'planetographic';
+  assert.throws(() => Terrain.planetGrid(parsed.grid, wrongLatitude), /planetocentric latitude/);
 });
