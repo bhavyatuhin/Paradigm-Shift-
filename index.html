@@ -3362,7 +3362,24 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
   const terrObs = (c) => { const r = D.terrain.get(c.key); return r ? T.observationsFor(r, D.now) : []; };
 
   /* ---------- planetary reference grids ---------- */
-  async function importGrid(file, meta) { D.errs = []; const r = T.parseAscGrid(await file.text(), { ...meta, fileName: file.name }); if (!r.ok) { D.errs.push(file.name + ": " + r.error); EV.render(); return; } D.grids.push({ grid: r.grid, meta: { ...meta, fileName: file.name, radiusM: meta.radiusM || T.RADII[meta.body] } }); EV.render(); }
+  async function importGrid(file, meta) {
+    D.errs = [];
+    const missing = [];
+    if (!meta.dataset) missing.push("dataset name");
+    if (!meta.datasetId) missing.push("dataset/product identifier");
+    if (!meta.version) missing.push("product version");
+    if (!meta.sourceUrl) missing.push("source URL or DOI");
+    if (!meta.coordinateSystem) missing.push("coordinate-system name");
+    if (meta.latitudeType !== "planetocentric") missing.push("planetocentric latitude convention");
+    if (meta.longitudeDirection !== "east") missing.push("east-positive longitude convention");
+    if (!meta.verticalDatum) missing.push("vertical datum");
+    if (meta.valueUnit !== "m") missing.push("elevation values already converted to metres");
+    if (!Number.isFinite(meta.radiusM) || meta.radiusM <= 0) missing.push("product-specific body reference radius in metres");
+    if (missing.length) { D.errs.push("Grid not imported. Missing or unsupported metadata: " + missing.join(", ") + ". Do not guess these values or treat raw PDS digital numbers as metres."); EV.render(); return; }
+    const r = T.parseAscGrid(await file.text(), { ...meta, fileName: file.name });
+    if (!r.ok) { D.errs.push(file.name + ": " + r.error); EV.render(); return; }
+    D.grids.push({ grid: r.grid, meta: { ...meta, fileName: file.name } }); EV.render();
+  }
   function refMetrics(gi, lat, lon, rad) {
     const g = D.grids[gi]; if (!g) return; const res = T.analysePlanetSite({ id: "ref", name: "reference site", lat, lon, radiusKm: rad }, g.grid, g.meta, { minCoverage: D.minCov / 100, baselineM: D.baselineM, now: today() }); D.refOut = { gi, res, lat, lon, rad };
     EV.render();
@@ -3437,8 +3454,26 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
     w.append(h("h3", { class: "ewh3", text: "3. Climate: NASA POWER monthly (2015 to 2024)" }), h("p", { class: "def", text: `One request per uncached candidate (up to ${D.cands.filter((c) => !(D.climate.get(c.key) && D.climate.get(c.key).rec.ok)).length} now), sent from your browser, with a short pause between requests and retry on rate limits. Responses are cached in this browser and reused, so repeating a run sends no new requests. A failed or incomplete response is shown as failed and leaves that candidate's climate MISSING.` }), h("div", { class: "ewact" }, fc, cx), h("p", { class: "def", id: "dsmsg", "aria-live": "polite", text: D.msg + (D.progress ? " " + D.progress : "") }));
     /* 4 planetary reference */
     w.append(h("h3", { class: "ewh3", text: "4. Mars and Moon reference terrain (optional import)" }), h("p", { class: "def", text: "MOLA (Mars) and LOLA (Moon) are not bundled and no planetary elevation is generated. If you have a MOLA or LOLA elevation subset as an ESRI ASCII grid in geographic degrees (for example exported from QGIS or GDAL), import it here to derive terrain targets from a named reference site. Map tiles are never used as elevation." }));
-    const body = h("select", { id: "dsbody", "aria-label": "Body" }, ["Mars", "Moon"].map((b) => h("option", { value: b, text: b }))), ds = h("input", { type: "text", placeholder: "dataset name (for example MOLA MEGDR)", id: "dsgn", "aria-label": "Dataset name" }), url = h("input", { type: "text", placeholder: "source URL", id: "dsgu", "aria-label": "Source URL" }), gin = h("input", { type: "file", id: "dsgrid", accept: ".asc,.txt", "aria-label": "ASCII grid" }); gin.onchange = () => gin.files[0] && importGrid(gin.files[0], { body: body.value, dataset: ds.value, sourceUrl: url.value });
-    w.append(h("div", { class: "tnf" }, body, ds, url), gin);
+    const body = h("select", { id: "dsbody", "aria-label": "Body" }, ["Mars", "Moon"].map((v) => h("option", { value: v, text: v })));
+    const ds = h("input", { type: "text", placeholder: "dataset name", id: "dsgn", "aria-label": "Dataset name" });
+    const datasetId = h("input", { type: "text", placeholder: "product identifier (PDS product ID)", id: "dsgid", "aria-label": "Dataset identifier" });
+    const version = h("input", { type: "text", placeholder: "product version", id: "dsversion", "aria-label": "Product version" });
+    const url = h("input", { type: "text", placeholder: "source URL or DOI URL", id: "dsgu", "aria-label": "Source URL" });
+    const coord = h("input", { type: "text", placeholder: "coordinate system (copy from product label)", id: "dscoord", "aria-label": "Coordinate system" });
+    const latType = h("select", { id: "dslat", "aria-label": "Latitude type" }, [h("option", { value: "", text: "Latitude convention" }), h("option", { value: "planetocentric", text: "Planetocentric" }), h("option", { value: "planetographic", text: "Planetographic (unsupported)" })]);
+    const lonDir = h("select", { id: "dslon", "aria-label": "Longitude direction" }, [h("option", { value: "", text: "Longitude direction" }), h("option", { value: "east", text: "East-positive" }), h("option", { value: "west", text: "West-positive (unsupported)" })]);
+    const datum = h("input", { type: "text", placeholder: "vertical datum / reference surface", id: "dsdatum", "aria-label": "Vertical datum" });
+    const radius = h("input", { type: "number", step: "any", min: "1", placeholder: "body reference radius (m) from label", id: "dsradius", "aria-label": "Body reference radius in metres" });
+    const unit = h("select", { id: "dsgunit", "aria-label": "Grid elevation units" }, ["m", "km", "DN"].map((v) => h("option", { value: v, text: v })));
+    const gin = h("input", { type: "file", id: "dsgrid", accept: ".asc,.txt", "aria-label": "ASCII grid" });
+    gin.onchange = () => gin.files[0] && importGrid(gin.files[0], {
+      body: body.value, dataset: ds.value.trim(), datasetId: datasetId.value.trim(), version: version.value.trim(),
+      sourceUrl: url.value.trim(), coordinateSystem: coord.value.trim(), latitudeType: latType.value,
+      longitudeDirection: lonDir.value, verticalDatum: datum.value.trim(), radiusM: Number(radius.value),
+      valueUnit: unit.value
+    });
+    w.append(h("p", { class: "def", text: "Current importer accepts only preconverted geographic ESRI ASCII grids whose elevations are already in metres. It requires product-label metadata: dataset ID/version, coordinate frame, planetocentric latitude, east-positive longitude, vertical datum and body reference radius. Raw PDS IMG/DN files, scaling/offset conversion and projected polar grids are not supported yet. Supplied metadata is not independently verified." }),
+      h("div", { class: "tnf" }, body, ds, datasetId, version, url, coord, latType, lonDir, datum, radius, unit), gin);
     D.grids.forEach((g, gi) => { const la_ = h("input", { type: "number", step: "any", placeholder: "site lat", id: "dsrla" + gi, "aria-label": "Reference lat" }), lo_ = h("input", { type: "number", step: "any", placeholder: "site lon", id: "dsrlo" + gi, "aria-label": "Reference lon" }), rr = h("input", { type: "number", step: "any", value: "5", id: "dsrrad" + gi, "aria-label": "Reference radius km" }), b = h("button", { class: "btn g", type: "button", id: "dsrgo" + gi, text: "Compute reference metrics" }); b.onclick = () => refMetrics(gi, +la_.value, +lo_.value, +rr.value || 5);
       w.append(h("p", { class: "def", text: `${g.meta.body}: ${g.meta.fileName}, ${g.grid.ncols} x ${g.grid.nrows} cells of ${g.grid.cs}° (about ${(g.grid.cs * Math.PI / 180 * g.meta.radiusM).toFixed(0)} m). Dataset as stated by you: ${g.meta.dataset || "not stated"}.` }), h("div", { class: "tnf" }, la_, lo_, rr, b)); });
     if (D.refOut) { const o = D.refOut, c = o.res.calculated, bt = h("button", { class: "btn g", type: "button", id: "dsruse", text: "Use means as targets (set tolerances yourself)" }); bt.onclick = useRefTargets; const ss = h("button", { class: "btn g", type: "button", id: "dsrstride", text: "Use this achieved scale for all sites" }); ss.onclick = () => { D.baselineM = o.res.provenance.slopeBaselineM; D.an = null; terrainAll(); refMetrics(o.gi, o.lat, o.lon, o.rad); };
