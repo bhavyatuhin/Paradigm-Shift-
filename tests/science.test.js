@@ -252,7 +252,7 @@ test('physical baseline selects independent strides for different native grid sc
       'ncols ' + n, 'nrows ' + n,
       'xllcorner ' + (-half), 'yllcorner ' + (-half),
       'cellsize ' + cell, 'NODATA_value -9999', ...rows
-    ].join('\\n');
+    ].join('\n');
     return Terrain.parseAscGrid(ascii, { body: 'Mars', dataset: 'synthetic scale fixture' });
   }
   const fine = constantGrid(101, 0.001, 0.0505);
@@ -279,7 +279,7 @@ test('physical baseline compensates for longitude convergence at high latitude',
     'ncols 101', 'nrows 101',
     'xllcorner ' + (-half), 'yllcorner 59.9495',
     'cellsize 0.001', 'NODATA_value -9999', ...rows
-  ].join('\\n');
+  ].join('\n');
   const parsed = Terrain.parseAscGrid(ascii, { body: 'Mars', dataset: 'synthetic high-latitude fixture' });
   assert.equal(parsed.ok, true);
   const result = Terrain.analysePlanetSite(
@@ -300,7 +300,7 @@ test('planetary terrain observations preserve body, dataset, frame and scale pro
   const ascii = [
     'ncols 21', 'nrows 21', 'xllcorner -0.0105', 'yllcorner -0.0105',
     'cellsize 0.001', 'NODATA_value -9999', ...rows
-  ].join('\\n');
+  ].join('\n');
   const meta = {
     body: 'Mars',
     dataset: 'MOLA MEGDR 128 px/degree',
