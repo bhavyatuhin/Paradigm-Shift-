@@ -164,18 +164,61 @@
   function evalConstraint(h, usableByFeature, opts) {
     var list = usableByFeature[h.feature] || [];
     var out = { id: h.id, feature: h.feature, op: h.op, status: 'not_assessable', constraintStatus: h.status || 'undefined', rationale: h.rationale || null };
-    var chosen = list.length ? pick(list) : null;
-    if (!chosen) { out.reason = 'No usable observation of ' + h.feature + '. A constraint that cannot be assessed is reported as such, not as passed.'; return out; }
-    if (!opts.allowSynthetic && NON_EVIDENCE.indexOf(chosen.dataStatus) !== -1) { out.reason = 'Only ' + chosen.dataStatus + ' data available for ' + h.feature + '; not used to enforce a constraint.'; return out; }
+    if (!list.length) { out.reason = 'No usable observation of ' + h.feature + '. A constraint that cannot be assessed is reported as such, not as passed.'; return out; }
+    var chosen = pick(list), cf = conflictOf(list, chosen);
+    if (cf.conflict === true) {
+      out.reason = 'Multiple observations of ' + h.feature + ' conflict beyond their stated uncertainties. The constraint is not assessed against a selected value.';
+      out.conflictingObservationIds = cf.among;
+      return out;
+    }
+    if (cf.conflict === 'unknown') {
+      out.reason = 'Multiple observations of ' + h.feature + ' cannot be checked for consistency because uncertainty is unavailable. The constraint is not assessed.';
+      out.observationIds = cf.among;
+      return out;
+    }
+    if (!opts.allowSynthetic && (NON_EVIDENCE.indexOf(chosen.dataStatus) !== -1 || chosen.synthetic === true)) {
+      out.reason = 'Only non-evidence data (' + chosen.dataStatus + (chosen.synthetic === true ? ', synthetic flag' : '') + ') are available for ' + h.feature + '; not used to enforce a constraint.';
+      return out;
+    }
     var ct = function (x) { var r = Core.convertValue(h.feature, x, h.unit); return r.ok ? r.value : null; };
-    var v = chosen.measurement.value, lim, ok;
-    if (h.op === 'between') { var a = ct(h.range[0]), b = ct(h.range[1]); if (a === null || b === null) { out.reason = 'Constraint unit not convertible.'; return out; } ok = v >= a && v <= b; lim = [a, b]; }
-    else { lim = ct(h.value); if (lim === null) { out.reason = 'Constraint unit not convertible.'; return out; } ok = h.op === '<=' ? v <= lim : v >= lim; }
-    out.status = ok ? 'satisfied' : 'violated'; out.observed = { value: r6(v), unit: chosen.measurement.unit, observationId: chosen.id, dataStatus: chosen.dataStatus }; out.limit = lim;
-    out.reason = ok ? 'Observed value is within the constraint.' : 'Observed ' + r6(v) + ' ' + chosen.measurement.unit + ' violates ' + h.op + ' ' + JSON.stringify(lim) + ' (canonical units).';
+    var v = chosen.measurement.value, lim, lo = v, hi = v, uncertainty = null;
+    if (Unc && chosen.uncertainty) {
+      var su = Unc.toStandardUncertainty(chosen.uncertainty, v);
+      if (su.ok) {
+        var k = opts.intervalK;
+        uncertainty = { standard: r6(su.value), k: k, basis: 'measurement estimate +/- k times standard uncertainty; sensitivity interval, not a probability.' };
+        lo = v - k * su.value;
+        hi = v + k * su.value;
+      } else uncertainty = { standard: null, reason: su.reason };
+    } else uncertainty = { standard: null, reason: 'No uncertainty supplied.' };
+    if (h.op === 'between') {
+      var a = ct(h.range[0]), b = ct(h.range[1]);
+      if (a === null || b === null || a > b) { out.reason = 'Constraint range is invalid or its unit is not convertible.'; return out; }
+      lim = [a, b];
+      if (lo >= a && hi <= b) out.status = 'satisfied';
+      else if (hi < a || lo > b) out.status = 'violated';
+      else { out.reason = 'The measurement uncertainty interval crosses a constraint boundary; neither satisfaction nor violation is established.'; }
+    } else {
+      lim = ct(h.value);
+      if (lim === null) { out.reason = 'Constraint unit not convertible.'; return out; }
+      if (h.op === '<=') {
+        if (hi <= lim) out.status = 'satisfied';
+        else if (lo > lim) out.status = 'violated';
+        else out.reason = 'The measurement uncertainty interval crosses the upper constraint; neither satisfaction nor violation is established.';
+      } else {
+        if (lo >= lim) out.status = 'satisfied';
+        else if (hi < lim) out.status = 'violated';
+        else out.reason = 'The measurement uncertainty interval crosses the lower constraint; neither satisfaction nor violation is established.';
+      }
+    }
+    out.observed = { value: r6(v), interval: uncertainty && uncertainty.standard !== null ? [r6(lo), r6(hi)] : null,
+      unit: chosen.measurement.unit, observationId: chosen.id, dataStatus: chosen.dataStatus, synthetic: chosen.synthetic === true };
+    out.uncertainty = uncertainty;
+    out.limit = lim;
+    if (out.status === 'satisfied') out.reason = 'The full measurement uncertainty interval is within the documented constraint.';
+    else if (out.status === 'violated') out.reason = 'The full measurement uncertainty interval is outside the documented constraint.';
     return out;
   }
-
   /* ---------------------------------------------------------------- evaluate one candidate */
   function evaluateCandidate(profile, cand, opts) {
     var gated = (cand.observations || []).map(gate), usable = {}, missing = [], invalid = [];
