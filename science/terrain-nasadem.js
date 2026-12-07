@@ -15,7 +15,7 @@
   "use strict";
   var N = 3601, VOID = -32768, A = 6378137.0, E2 = 0.00669437999014, D2R = Math.PI / 180, ARC = D2R / 3600;
   var DATASET = { name: "NASADEM Merged DEM Global 1 arc second V001 (NASADEM_HGT)", provider: "NASA JPL / LP DAAC (MEaSUREs)", version: "V001", doi: "10.5067/MEaSUREs/NASADEM/NASADEM_HGT.001", sourceUrl: "https://lpdaac.usgs.gov/products/nasadem_hgtv001/", resolution: "1 arc-second (about 30 m)",
-    crs: "geographic latitude/longitude; horizontal WGS84 (as for SRTM HGT)", verticalDatum: "EGM96 geoid (integer heights of the merged void-free DEM)", acquisition: "SRTM, 11 to about 22 February 2000 (sources differ by a day); NASADEM reprocessing released 2020", coverage: "land between 60 N and 56 S",
+    crs: "geographic latitude/longitude; horizontal WGS84 (as for SRTM HGT)", verticalDatum: "EGM96 geoid (integer heights of the merged void-free DEM)", acquisition: "SRTM, 2000-02-11 to 2000-02-21 (NASA Earthdata product temporal extent); NASADEM reprocessing released 2020", coverage: "land between 60 N and 56 S",
     licence: "NASA data: free for any purpose per the NASA Data and Information Policy (confirm on the product page)",
     limitations: ["SRTM is C-band radar: heights are surface heights (canopy, buildings), not bare earth.", "30 m sampling smooths terrain; steep local slopes are underestimated.", "A single 2000 snapshot: later change is not represented.", "Void filling uses other models; the NUM layer marks them (import the .num tile to quantify).", "No per-pixel vertical uncertainty is provided, so uncertainty is unknown, not zero.", "Heights are relative to a geoid, not an ellipsoid."] };
   var ADAPTERS = [{ body: "Earth", id: "NASADEM_HGT", status: "implemented", note: "user-imported .hgt tiles (this module)" },
@@ -163,17 +163,46 @@
     var def = function (d, u, lo) { return { description: d, canonicalUnit: u, units: (function () { var o = {}; o[u] = { factor: 1, offset: 0, linear: true, rule: "identity" }; return o; })(), range: [lo, Infinity], incompatibleUnits: {} }; };
     if (!Core.FEATURE_DEFS.elevation_mean) Core.FEATURE_DEFS.elevation_mean = def("Mean elevation within a site footprint (calculated)", "m", -1000);
     if (!Core.FEATURE_DEFS.elevation_range) Core.FEATURE_DEFS.elevation_range = def("Elevation range (max minus min) within a footprint (calculated)", "m", 0);
-    if (!Core.FEATURE_DEFS.terrain_ruggedness_index) Core.FEATURE_DEFS.terrain_ruggedness_index = def("Terrain ruggedness index (Riley et al. 1999): root of the summed squared elevation differences to the 8 neighbours, averaged over a footprint (calculated)", "m", 0);
+    if (!Core.FEATURE_DEFS.terrain_ruggedness_index) Core.FEATURE_DEFS.terrain_ruggedness_index = def("Riley-style terrain ruggedness: root of summed squared elevation differences to 8 neighbours at a stated physical stencil baseline; scale-specific and not directly comparable across baselines", "m", 0);
     if (!Core.FEATURE_DEFS.slope_variability) Core.FEATURE_DEFS.slope_variability = def("Standard deviation of slope within a footprint (calculated)", "deg", 0);
   }
   function observationsFor(res, now) {
-    var out = [], s = res.site, p = res.provenance; if (!p) return out;
-    var base = function (key, value, status) { var m = METRICS[key]; return { id: "NASADEM-HGT." + s.id + "." + m.feature, body: "Earth", location: { latitude: s.lat, longitude: s.lon, coordinateSystem: "geographic latitude/longitude as supplied (WGS84 assumed)" }, feature: m.feature, measurement: { value: value, unit: m.unit, method: m.kind === "calculated" ? "calculated from NASADEM_HGT samples; see processing" : "NASADEM_HGT sample nearest the site centre" },
-      spatialResolution: { value: 30, unit: "m" }, time: { start: "2000-02-11", end: "2000-02-22" }, dataStatus: status, provenance: { sourceName: p.dataset, datasetId: "NASADEM-HGT-V001", sourceUrl: p.sourceUrl, doi: p.doi, accessedAt: now || undefined },
-      processingHistory: status === "derived" ? [{ step: "import", description: "user-imported NASADEM_HGT tile(s): " + p.tilesUsed.join(", ") }, { step: "footprint", description: p.footprint }, { step: "calculate", description: p.processing }] : undefined,
-      limitations: p.limitations.slice() }; };
-    if (res.direct && res.direct.center_elevation_m !== undefined) out.push(base("center_elevation_m", res.direct.center_elevation_m, "observed"));
-    if (res.calculated) ["mean_elevation_m", "elevation_range_m", "mean_slope_deg", "slope_sd_deg", "mean_tri_m"].forEach(function (k) { if (res.calculated[k] !== null && res.calculated[k] !== undefined) out.push(base(k, res.calculated[k], "derived")); });
+    var out = [], site = res.site, p = res.provenance; if (!p) return out;
+    var sourceId = String(p.datasetId || p.doi || "USER-IMPORTED-GRID").replace(/[^A-Za-z0-9._:\\-]/g, "_").slice(0, 60);
+    var siteId = String(site.id || "site").replace(/[^A-Za-z0-9._:\\-]/g, "_").slice(0, 55);
+    var body = p.body || "Earth";
+    var terrainScaleKeys = ["mean_slope_deg", "slope_sd_deg", "mean_tri_m"];
+    var base = function (key, value) {
+      var metric = METRICS[key], isTerrainScale = terrainScaleKeys.indexOf(key) !== -1;
+      var resolution = isTerrainScale ? p.slopeBaselineM : p.nativeCellSizeM && p.nativeCellSizeM.mean;
+      var method;
+      if (key === "center_elevation_m") method = "nearest raster-cell value from " + p.dataset + "; this is a value in a processed DEM product, not an in-situ point observation";
+      else if (key === "mean_slope_deg" || key === "slope_sd_deg") method = "Horn 3x3 slope statistics from " + p.dataset + "; derivative baseline " + p.slopeBaselineXM + " m east-west by " + p.slopeBaselineYM + " m north-south; native output sampling " + (p.outputSampleSpacingM && p.outputSampleSpacingM.mean) + " m";
+      else if (key === "mean_tri_m") method = "Riley-style 8-neighbour terrain ruggedness at a scale-specific stencil: " + p.slopeBaselineXM + " m east-west by " + p.slopeBaselineYM + " m north-south; source " + p.dataset;
+      else method = metric.label + " calculated from " + p.dataset + " samples over " + p.footprint;
+      var observation = {
+        id: sourceId + "." + siteId + "." + metric.feature,
+        body: body,
+        location: { latitude: site.lat, longitude: site.lon, coordinateSystem: p.coordinateSystem || undefined },
+        feature: metric.feature,
+        measurement: { value: value, unit: metric.unit, method: method },
+        dataStatus: "derived",
+        provenance: { sourceName: p.dataset, datasetId: sourceId, sourceUrl: p.sourceUrl || undefined, doi: p.doi || undefined, accessedAt: now || p.importedOn || undefined },
+        processingHistory: [
+          { step: "import", description: "user-imported raster/grid: " + ((p.tilesUsed || []).join(", ") || p.dataset) },
+          { step: "sample", description: "site " + site.lat + ", " + site.lon + "; footprint " + p.footprint },
+          { step: "derive", description: p.processing }
+        ],
+        limitations: (p.limitations || []).slice()
+      };
+      if (Number.isFinite(resolution) && resolution > 0) observation.spatialResolution = { value: resolution, unit: "m" };
+      if (p.timeStart && p.timeEnd) observation.time = { start: p.timeStart, end: p.timeEnd };
+      return observation;
+    };
+    if (res.direct && res.direct.center_elevation_m !== undefined && res.direct.center_elevation_m !== null) out.push(base("center_elevation_m", res.direct.center_elevation_m));
+    if (res.calculated) ["mean_elevation_m", "elevation_range_m", "mean_slope_deg", "slope_sd_deg", "mean_tri_m"].forEach(function (key) {
+      if (res.calculated[key] !== null && res.calculated[key] !== undefined) out.push(base(key, res.calculated[key]));
+    });
     return out;
   }
   function buildProfile(targets) {
