@@ -156,6 +156,41 @@ test('mission profile library clearly exposes illustrative templates', () => {
   assert.ok(['illustrative_template', 'researcher_supplied', 'verified'].includes(profile.status));
 });
 
+test('Mars climate templates refuse Earth-to-Mars temperature and aridity scoring', () => {
+  const earthTemperature = makeObservation({
+    id: 'TEST.EARTH.TEMP.001',
+    feature: 'temperature_mean',
+    measurement: { value: 214, unit: 'K', method: '2 m air temperature; synthetic unit-test fixture' }
+  });
+  const earthAridity = makeObservation({
+    id: 'TEST.EARTH.ARIDITY.001',
+    feature: 'aridity_index',
+    measurement: { value: 0.02, unit: '1', method: 'UNEP precipitation / potential evapotranspiration; synthetic unit-test fixture' }
+  });
+  const candidates = [{
+    id: 'candidate-cross-world-climate',
+    name: 'Synthetic Earth climate candidate',
+    observations: [earthTemperature, earthAridity]
+  }];
+
+  for (const profileId of ['mars-cold-terrain-demo', 'mars-cold-arid-terrain-ops']) {
+    const profile = Profiles.get(profileId);
+    const result = Matching.evaluate({ profile, candidates, options: {} });
+    assert.equal(result.ok, true, JSON.stringify(result.errors || []));
+    assert.equal(result.ranking.length, 0, 'incomparable climate measurands must never create a Mars ranking');
+    const temperature = result.results[0].features.find((feature) => feature.feature === 'temperature_mean');
+    assert.equal(temperature.state, 'unavailable');
+    assert.match(temperature.reason, /different measurands|matched Mars\/Earth thermal dataset/);
+    assert.deepEqual(profile.hardConstraints, [], 'the incompatible temperature value must not be enforced as a hard constraint');
+
+    if (profileId === 'mars-cold-arid-terrain-ops') {
+      const aridity = result.results[0].features.find((feature) => feature.feature === 'aridity_index');
+      assert.equal(aridity.state, 'unavailable');
+      assert.match(aridity.reason, /not a validated Mars dryness measurand/);
+    }
+  }
+});
+
 test('report exports are deterministic for identical analysis input', () => {
   const analysis = Matching.evaluate({
     profile: makeProfile(),
