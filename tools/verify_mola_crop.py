@@ -63,6 +63,19 @@ def verify(args: argparse.Namespace) -> dict:
     if (nrows, ncols) != (expected_rows, expected_cols) or len(grid) != nrows or any(len(row) != ncols for row in grid):
         raise AssertionError("ASCII grid dimensions do not match independently derived source window.")
 
+    cellsize = 1.0 / resolution
+    expected_xll = center_lon + ((col_start + 1) - sample_offset) / resolution - cellsize / 2
+    expected_yll = center_lat + (line_offset - (row_end + 1)) / resolution - cellsize / 2
+    for key, expected in (("cellsize", cellsize), ("xllcorner", expected_xll), ("yllcorner", expected_yll)):
+        actual = float(header[key])
+        if not math.isclose(actual, expected, rel_tol=0, abs_tol=1e-10):
+            raise AssertionError(f"ASCII grid {key} is {actual}, expected {expected} from PDS pixel geometry.")
+
+    if g.get("TARGET_NAME", "").upper() != "MARS" or g.get("PRODUCT_VERSION_ID") != "2.0":
+        raise AssertionError("The source label is not the expected final-version MOLA Mars product.")
+    if not math.isclose(resolution, 128.0, rel_tol=0, abs_tol=1e-9):
+        raise AssertionError("The source label is not the supported 128-pixel/degree product.")
+
     expected_size_dem = lines * samples * 2
     expected_size_count = lines * samples
     if dem_image.stat().st_size != expected_size_dem or count_image.stat().st_size != expected_size_count:
@@ -102,6 +115,8 @@ def verify(args: argparse.Namespace) -> dict:
         raise AssertionError("Manifest valid-cell count differs from independent source verification.")
     if manifest.get("countMask", {}).get("maskedCells") != masked:
         raise AssertionError("Manifest masked-cell count differs from independent source verification.")
+    if manifest.get("countMask", {}).get("countHistogram") != histogram:
+        raise AssertionError("Manifest observation-count histogram differs from independent source verification.")
     if manifest.get("outputGrid", {}).get("sha256") != sha256(grid_path):
         raise AssertionError("Manifest output-grid checksum does not match the generated ASCII grid.")
 
