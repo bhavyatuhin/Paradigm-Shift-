@@ -113,7 +113,7 @@ def _image_pointer(label: dict[str, Any]) -> str:
     raw = _text(label["global"], "^IMAGE")
     quoted = re.findall(r'"([^"]+)"', raw)
     if quoted:
-        pointer = re.search(r',\\s*(\\d+)\\s*\\)', raw)
+        pointer = re.search(r',\s*(\d+)\s*\)', raw)
         if pointer and int(pointer.group(1)) != 1:
             raise PDS3Error("Only a detached IMAGE beginning at record 1 is supported by this MOLA adapter.")
         return Path(quoted[0]).name
