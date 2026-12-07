@@ -224,7 +224,7 @@ test('global planetary grids wrap longitude across the 0/360-degree seam', () =>
   const ascii = [
     'ncols 360', 'nrows 11', 'xllcorner 0', 'yllcorner -5.5',
     'cellsize 1', 'NODATA_value -9999', ...rows
-  ].join('\\n');
+  ].join('\n');
   const parsed = Terrain.parseAscGrid(ascii, { body: 'Moon', dataset: 'synthetic global seam fixture' });
   assert.equal(parsed.ok, true);
   const result = Terrain.analysePlanetSite(
