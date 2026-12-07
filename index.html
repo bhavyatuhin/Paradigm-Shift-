@@ -3334,7 +3334,7 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
     elevation_range: { label: "Local relief (max minus min elevation)", unit: "m", u: "m", meaning: "Elevation range inside the footprint; grows with footprint size." },
     slope_variability: { label: "Slope variability (SD of slope)", unit: "deg", u: "°", meaning: "Standard deviation of slope inside the footprint: how uneven the slope field is." },
     terrain_ruggedness_index: { label: "Terrain ruggedness index (Riley)", unit: "m", u: "m", meaning: "Root of the summed squared elevation differences to the 8 neighbours (Riley et al. 1999), averaged over the footprint, at the chosen baseline." } };
-  const D = { cands: [], errs: [], warns: [], climate: new Map(), terrain: new Map(), targets: [], baselineM: 500, minCov: 90, rankComplete: true, grids: [], refOut: null, busy: false, msg: "", progress: "", an: null, now: null, lat: { id: "", spacing: 1, n: 3 } };
+  const D = { cands: [], errs: [], warns: [], climate: new Map(), terrain: new Map(), targets: [], baselineM: 500, minCov: 90, rankComplete: true, grids: [], manifest: null, refOut: null, busy: false, msg: "", progress: "", an: null, now: null, lat: { id: "", spacing: 1, n: 3 } };
 
   /* ---------- candidates ---------- */
   const safeKey = (id) => { let k = String(id).replace(/[^A-Za-z0-9._:\-]/g, "_"); if (k.length < 3) k = "c_" + k; k = k.slice(0, 80); let n = k, i = 2; while (D.cands.some((c) => c.key === n)) n = k + "-" + i++; return n; };
@@ -3362,8 +3362,38 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
   const terrObs = (c) => { const r = D.terrain.get(c.key); return r ? T.observationsFor(r, D.now) : []; };
 
   /* ---------- planetary reference grids ---------- */
-  async function importGrid(file, meta) {
+  async function importGrid(file, formMeta) {
     D.errs = [];
+    const manifest = D.manifest;
+    const text = await file.text();
+    let meta = formMeta;
+    if (manifest) {
+      if (manifest.schema !== "paradigm-shift.mola-megdr-crop.v1") { D.errs.push("Unsupported provenance manifest schema."); EV.render(); return; }
+      if (!manifest.outputGrid || !/^[a-f0-9]{64}$/i.test(manifest.outputGrid.sha256 || "")) { D.errs.push("Manifest is missing a valid output-grid SHA-256 checksum."); EV.render(); return; }
+      if (!window.crypto || !window.crypto.subtle || !window.TextEncoder) { D.errs.push("This browser cannot verify the manifest-linked grid with Web Crypto; import was stopped."); EV.render(); return; }
+      const digest = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      const actualHash = Array.from(new Uint8Array(digest)).map((v) => v.toString(16).padStart(2, "0")).join("");
+      if (actualHash.toLowerCase() !== manifest.outputGrid.sha256.toLowerCase()) { D.errs.push("The ASCII grid checksum does not match the selected manifest. Import was stopped."); EV.render(); return; }
+      const crop = manifest.cropGrid || {};
+      const parsed = T.parseAscGrid(text, { ...manifest, fileName: file.name, manifest });
+      if (!parsed.ok) { D.errs.push(file.name + ": " + parsed.error); EV.render(); return; }
+      if (parsed.grid.nrows !== crop.nrows || parsed.grid.ncols !== crop.ncols ||
+          Math.abs(parsed.grid.xll - crop.xllcorner) > 1e-9 ||
+          Math.abs(parsed.grid.yll - crop.yllcorner) > 1e-9 ||
+          Math.abs(parsed.grid.cs - crop.cellsize) > 1e-9) {
+        D.errs.push("The ASCII grid dimensions/georeferencing do not match the selected manifest."); EV.render(); return;
+      }
+      if (!Array.isArray(manifest.sourceFiles) || !manifest.sourceFiles.length ||
+          manifest.sourceFiles.some((f) => !/^[a-f0-9]{64}$/i.test(f.sha256 || ""))) {
+        D.errs.push("Manifest source-file checksums are missing or malformed."); EV.render(); return;
+      }
+      if (!manifest.countMask || !Number.isFinite(manifest.countMask.validFraction) ||
+          manifest.countMask.validFraction < 0 || manifest.countMask.validFraction > 1) {
+        D.errs.push("Manifest count-mask coverage is missing or invalid."); EV.render(); return;
+      }
+      meta = { ...manifest, manifest, fileName: file.name };
+      D.grids.push({ grid: parsed.grid, meta }); EV.render(); return;
+    }
     const missing = [];
     if (meta.body !== "Mars" && meta.body !== "Moon") missing.push("planetary body");
     if (!meta.dataset) missing.push("dataset name");
@@ -3377,9 +3407,9 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
     if (meta.valueUnit !== "m") missing.push("elevation values already converted to metres");
     if (!Number.isFinite(meta.radiusM) || meta.radiusM <= 0) missing.push("product-specific body reference radius in metres");
     if (missing.length) { D.errs.push("Grid not imported. Missing or unsupported metadata: " + missing.join(", ") + ". Do not guess these values or treat raw PDS digital numbers as metres."); EV.render(); return; }
-    const r = T.parseAscGrid(await file.text(), { ...meta, fileName: file.name });
-    if (!r.ok) { D.errs.push(file.name + ": " + r.error); EV.render(); return; }
-    D.grids.push({ grid: r.grid, meta: { ...meta, fileName: file.name } }); EV.render();
+    const parsed = T.parseAscGrid(text, { ...meta, fileName: file.name });
+    if (!parsed.ok) { D.errs.push(file.name + ": " + parsed.error); EV.render(); return; }
+    D.grids.push({ grid: parsed.grid, meta: { ...meta, fileName: file.name } }); EV.render();
   }
   function refMetrics(gi, lat, lon, rad) {
     const g = D.grids[gi]; if (!g) return; const res = T.analysePlanetSite({ id: "ref", name: "reference site", lat, lon, radiusKm: rad }, g.grid, g.meta, { minCoverage: D.minCov / 100, baselineM: D.baselineM, now: today() }); D.refOut = { gi, res, lat, lon, rad };
@@ -3455,17 +3485,27 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
     w.append(h("h3", { class: "ewh3", text: "3. Climate: NASA POWER monthly (2015 to 2024)" }), h("p", { class: "def", text: `One request per uncached candidate (up to ${D.cands.filter((c) => !(D.climate.get(c.key) && D.climate.get(c.key).rec.ok)).length} now), sent from your browser, with a short pause between requests and retry on rate limits. Responses are cached in this browser and reused, so repeating a run sends no new requests. A failed or incomplete response is shown as failed and leaves that candidate's climate MISSING.` }), h("div", { class: "ewact" }, fc, cx), h("p", { class: "def", id: "dsmsg", "aria-live": "polite", text: D.msg + (D.progress ? " " + D.progress : "") }));
     /* 4 planetary reference */
     w.append(h("h3", { class: "ewh3", text: "4. Mars and Moon reference terrain (optional import)" }), h("p", { class: "def", text: "MOLA (Mars) and LOLA (Moon) are not bundled and no planetary elevation is generated. If you have a MOLA or LOLA elevation subset as an ESRI ASCII grid in geographic degrees (for example exported from QGIS or GDAL), import it here to derive terrain targets from a named reference site. Map tiles are never used as elevation." }));
-    const body = h("select", { id: "dsbody", "aria-label": "Body" }, [h("option", { value: "", text: "Select body" }), ...["Mars", "Moon"].map((v) => h("option", { value: v, text: v }))]);
-    const ds = h("input", { type: "text", placeholder: "dataset name", id: "dsgn", "aria-label": "Dataset name" });
-    const datasetId = h("input", { type: "text", placeholder: "product identifier (PDS product ID)", id: "dsgid", "aria-label": "Dataset identifier" });
-    const version = h("input", { type: "text", placeholder: "product version", id: "dsversion", "aria-label": "Product version" });
-    const url = h("input", { type: "text", placeholder: "source URL or DOI URL", id: "dsgu", "aria-label": "Source URL" });
-    const coord = h("input", { type: "text", placeholder: "coordinate system (copy from product label)", id: "dscoord", "aria-label": "Coordinate system" });
-    const latType = h("select", { id: "dslat", "aria-label": "Latitude type" }, [h("option", { value: "", text: "Latitude convention" }), h("option", { value: "planetocentric", text: "Planetocentric" }), h("option", { value: "planetographic", text: "Planetographic (unsupported)" })]);
-    const lonDir = h("select", { id: "dslon", "aria-label": "Longitude direction" }, [h("option", { value: "", text: "Longitude direction" }), h("option", { value: "east", text: "East-positive" }), h("option", { value: "west", text: "West-positive (unsupported)" })]);
-    const datum = h("input", { type: "text", placeholder: "vertical datum / reference surface", id: "dsdatum", "aria-label": "Vertical datum" });
-    const radius = h("input", { type: "number", step: "any", min: "1", placeholder: "body reference radius (m) from label", id: "dsradius", "aria-label": "Body reference radius in metres" });
-    const unit = h("select", { id: "dsgunit", "aria-label": "Grid elevation units" }, [h("option", { value: "", text: "Elevation units" }), ...["m", "km", "DN"].map((v) => h("option", { value: v, text: v }))]);
+    const body = h("select", { id: "dsbody", disabled: !!D.manifest, "aria-label": "Body" }, [h("option", { value: "", text: "Select body" }), ...["Mars", "Moon"].map((v) => h("option", { value: v, text: v }))]);
+    const ds = h("input", { type: "text", disabled: !!D.manifest, value: D.manifest ? D.manifest.dataset : "", placeholder: "dataset name", id: "dsgn", "aria-label": "Dataset name" });
+    const datasetId = h("input", { type: "text", disabled: !!D.manifest, value: D.manifest ? D.manifest.datasetId : "", placeholder: "product identifier (PDS product ID)", id: "dsgid", "aria-label": "Dataset identifier" });
+    const version = h("input", { type: "text", disabled: !!D.manifest, value: D.manifest ? D.manifest.version : "", placeholder: "product version", id: "dsversion", "aria-label": "Product version" });
+    const url = h("input", { type: "text", disabled: !!D.manifest, value: D.manifest ? D.manifest.sourceUrl : "", placeholder: "source URL or DOI URL", id: "dsgu", "aria-label": "Source URL" });
+    const coord = h("input", { type: "text", disabled: !!D.manifest, value: D.manifest ? D.manifest.coordinateSystem : "", placeholder: "coordinate system (copy from product label)", id: "dscoord", "aria-label": "Coordinate system" });
+    const latType = h("select", { id: "dslat", disabled: !!D.manifest, "aria-label": "Latitude type" }, [h("option", { value: "", text: "Latitude convention" }), h("option", { value: "planetocentric", text: "Planetocentric" }), h("option", { value: "planetographic", text: "Planetographic (unsupported)" })]);
+    const lonDir = h("select", { id: "dslon", disabled: !!D.manifest, "aria-label": "Longitude direction" }, [h("option", { value: "", text: "Longitude direction" }), h("option", { value: "east", text: "East-positive" }), h("option", { value: "west", text: "West-positive (unsupported)" })]);
+    const datum = h("input", { type: "text", disabled: !!D.manifest, value: D.manifest ? D.manifest.verticalDatum : "", placeholder: "vertical datum / reference surface", id: "dsdatum", "aria-label": "Vertical datum" });
+    const radius = h("input", { type: "number", disabled: !!D.manifest, value: D.manifest ? String(D.manifest.radiusM) : "", step: "any", min: "1", placeholder: "body reference radius (m) from product label", id: "dsradius", "aria-label": "Body reference radius in metres" });
+    const unit = h("select", { id: "dsgunit", disabled: !!D.manifest, "aria-label": "Grid elevation units" }, [h("option", { value: "", text: "Elevation units" }), ...["m", "km", "DN"].map((v) => h("option", { value: v, text: v }))]);
+    if (D.manifest) { body.value = D.manifest.body || ""; latType.value = D.manifest.latitudeType || ""; lonDir.value = D.manifest.longitudeDirection || ""; unit.value = D.manifest.valueUnit || ""; }
+    const metaFile = h("input", { type: "file", accept: ".json,application/json", id: "dsgmanifest", "aria-label": "Converter provenance manifest" });
+    metaFile.onchange = async () => {
+      const f = metaFile.files && metaFile.files[0]; if (!f) return;
+      try {
+        const m = JSON.parse(await f.text());
+        if (m.schema !== "paradigm-shift.mola-megdr-crop.v1") throw new Error("This importer currently accepts the MOLA MEGT/MEGC crop manifest schema only.");
+        D.manifest = m; D.errs = []; EV.render();
+      } catch (e) { D.manifest = null; D.errs = ["Manifest not loaded: " + e.message]; EV.render(); }
+    };
     const gin = h("input", { type: "file", id: "dsgrid", accept: ".asc,.txt", "aria-label": "ASCII grid" });
     gin.onchange = () => gin.files[0] && importGrid(gin.files[0], {
       body: body.value, dataset: ds.value.trim(), datasetId: datasetId.value.trim(), version: version.value.trim(),
@@ -3473,8 +3513,8 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
       longitudeDirection: lonDir.value, verticalDatum: datum.value.trim(), radiusM: Number(radius.value),
       valueUnit: unit.value
     });
-    w.append(h("p", { class: "def", text: "Current importer accepts only preconverted geographic ESRI ASCII grids whose elevations are already in metres. It requires product-label metadata: dataset ID/version, coordinate frame, planetocentric latitude, east-positive longitude, vertical datum and body reference radius. Raw PDS IMG/DN files, scaling/offset conversion and projected polar grids are not supported yet. Supplied metadata is not independently verified." }),
-      h("div", { class: "tnf" }, body, ds, datasetId, version, url, coord, latType, lonDir, datum, radius, unit), gin);
+    w.append(h("p", { class: "def", text: "Preferred: load the JSON manifest created by the MOLA converter, then select its matching ASCII crop. The application verifies the crop SHA-256 and grid geometry and carries the source-file hashes and count mask into every observation. Manual metadata entry is available only as an explicitly unverified fallback. Native PDS IMG/DN files and projected polar grids are not imported in the browser." }),
+      h("div", { class: "tnf" }, metaFile, body, ds, datasetId, version, url, coord, latType, lonDir, datum, radius, unit), gin);
     D.grids.forEach((g, gi) => { const la_ = h("input", { type: "number", step: "any", placeholder: "site lat", id: "dsrla" + gi, "aria-label": "Reference lat" }), lo_ = h("input", { type: "number", step: "any", placeholder: "site lon", id: "dsrlo" + gi, "aria-label": "Reference lon" }), rr = h("input", { type: "number", step: "any", value: "5", id: "dsrrad" + gi, "aria-label": "Reference radius km" }), b = h("button", { class: "btn g", type: "button", id: "dsrgo" + gi, text: "Compute reference metrics" }); b.onclick = () => refMetrics(gi, +la_.value, +lo_.value, +rr.value || 5);
       w.append(h("p", { class: "def", text: `${g.meta.body}: ${g.meta.fileName}, ${g.grid.ncols} x ${g.grid.nrows} cells of ${g.grid.cs}° (about ${(g.grid.cs * Math.PI / 180 * g.meta.radiusM).toFixed(0)} m). Dataset as stated by you: ${g.meta.dataset || "not stated"}.` }), h("div", { class: "tnf" }, la_, lo_, rr, b)); });
     if (D.refOut) { const o = D.refOut, c = o.res.calculated, bt = h("button", { class: "btn g", type: "button", id: "dsruse", text: "Use means as targets (set tolerances yourself)" }); bt.onclick = useRefTargets; const ss = h("button", { class: "btn g", type: "button", id: "dsrstride", text: "Use this achieved scale for all sites" }); ss.onclick = () => { D.baselineM = o.res.provenance.slopeBaselineM; D.an = null; terrainAll(); refMetrics(o.gi, o.lat, o.lon, o.rad); };
