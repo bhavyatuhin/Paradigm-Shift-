@@ -10,7 +10,7 @@ MOLA = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MOLA)
 
 
-def make_label(kind, filename, *, resolution=1.0, sample_type=None, bits=None, scale=None):
+def make_label(kind, filename, *, resolution=128.0, line_offset=2.5, sample_offset=2.5, sample_type=None, bits=None, scale=None):
     is_dem = kind == "dem"
     product = "MEGT" if is_dem else "MEGC"
     record_bytes = 8 if is_dem else 4
@@ -19,6 +19,7 @@ def make_label(kind, filename, *, resolution=1.0, sample_type=None, bits=None, s
     extra = " UNIT = METER\n" if is_dem else ""
     if scale is not None:
         extra += f" SCALING_FACTOR = {scale}\n"
+    extent = 2.0 / resolution
     return f'''PDS_VERSION_ID = PDS3
 RECORD_TYPE = FIXED_LENGTH
 FILE_RECORDS = 4
@@ -46,12 +47,12 @@ OBJECT = IMAGE_MAP_PROJECTION
  CENTER_LATITUDE = 0.0 <DEGREE>
  CENTER_LONGITUDE = 0.0 <DEGREE>
  MAP_RESOLUTION = {resolution} <PIXEL/DEGREE>
- MAXIMUM_LATITUDE = 2.0 <DEGREE>
- MINIMUM_LATITUDE = -2.0 <DEGREE>
- WESTERNMOST_LONGITUDE = -2.0 <DEGREE>
- EASTERNMOST_LONGITUDE = 2.0 <DEGREE>
- LINE_PROJECTION_OFFSET = 2.5
- SAMPLE_PROJECTION_OFFSET = 2.5
+ MAXIMUM_LATITUDE = {extent} <DEGREE>
+ MINIMUM_LATITUDE = {-extent} <DEGREE>
+ WESTERNMOST_LONGITUDE = {-extent} <DEGREE>
+ EASTERNMOST_LONGITUDE = {extent} <DEGREE>
+ LINE_PROJECTION_OFFSET = {line_offset}
+ SAMPLE_PROJECTION_OFFSET = {sample_offset}
  COORDINATE_SYSTEM_TYPE = "BODY-FIXED ROTATING"
  COORDINATE_SYSTEM_NAME = "PLANETOCENTRIC"
 END_OBJECT = IMAGE_MAP_PROJECTION
@@ -91,7 +92,7 @@ class MolaConverterTests(unittest.TestCase):
     def test_crop_decodes_big_endian_dem_and_masks_zero_count_bins(self):
         ascii_grid, manifest = MOLA.prepare_crop(
             self.dem_label, self.dem_image, self.count_label, self.count_image,
-            (-1, 1, -1, 1), min_count=1,
+            (-1/128, 1/128, -1/128, 1/128), min_count=1,
         )
         lines = ascii_grid.strip().splitlines()
         self.assertEqual(lines[:6], [
@@ -109,8 +110,8 @@ class MolaConverterTests(unittest.TestCase):
         self.assertEqual(manifest["valueUnit"], "m")
 
     def test_mismatched_dem_and_count_resolution_is_rejected(self):
-        self.count_label.write_text(make_label("counts", self.count_image.name, resolution=2.0), encoding="ascii")
-        with self.assertRaisesRegex(MOLA.PDS3Error, "disagree on resolution"):
+        self.count_label.write_text(make_label("counts", self.count_image.name, line_offset=3.5), encoding="ascii")
+        with self.assertRaisesRegex(MOLA.PDS3Error, "disagree on line_offset"):
             MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image, (-1, 1, -1, 1))
 
     def test_wrong_sample_encoding_is_rejected(self):
@@ -130,7 +131,7 @@ class MolaConverterTests(unittest.TestCase):
 
     def test_crop_outside_product_bounds_is_rejected(self):
         with self.assertRaisesRegex(MOLA.PDS3Error, "outside the product tile bounds"):
-            MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image, (-3, -1, -1, 1))
+            MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image, (-3/128, -1/128, -1/128, 1/128))
 
     def test_crop_with_no_measured_bins_is_rejected(self):
         self.count_image.write_bytes(bytes(16))
