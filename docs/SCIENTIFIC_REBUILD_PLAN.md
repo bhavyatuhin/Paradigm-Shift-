@@ -126,6 +126,17 @@ A candidate cannot be called a ranked analog unless:
 - sensitivity and uncertainty are reported;
 - the result is described as environmental similarity, not mission suitability.
 
-## 8. Immediate blockers and next audit
+## 8. Current implementation status and next validation
 
-The README's referenced handoff and test paths are absent from the current tree, while the checksum manifest still lists them. The next engineering task is to inspect the embedded app modules, retrieve historical files from Git history if possible, and establish which real-data build scripts/datasets are recoverable. No application code or production branch should be overwritten until this audit is complete.
+The initial repository recovery and baseline audit are complete on `scientific-rebuild`. The branch now contains extracted scientific modules, a deterministic test suite, CI, physical terrain-baseline handling, global longitude seam handling, explicit planetary import metadata, a narrow MOLA PDS3 crop converter, provenance manifests, and climate-source acceptance safeguards. See [SCIENTIFIC_AUDIT.md](./SCIENTIFIC_AUDIT.md) for the exact changes and evidence.
+
+The highest-priority remaining work is no longer interface development. It is real-data validation:
+
+1. **Live climate integration:** probe NASA POWER and Open-Meteo from the browser, verify actual response metadata and units, verify the selected ERA5 product, and test caching/rate-limit/error behaviour. The parsers now reject missing units, incomplete 2015–2024 windows and missing daily precipitation; those rules have source-contract tests but not yet live integration tests.
+2. **Real Earth terrain fixture:** acquire a small checksum-verified NASADEM tile, validate HGT and NUM semantics against the current product guide, and compare derived metrics with an independent GIS calculation.
+3. **Real Mars terrain fixture:** process one real paired MOLA MEGT/MEGC product using the converter, independently inspect its label, count mask, crop coordinates and elevation values, then retain a small reproducible sample and manifest for integration tests.
+4. **Lunar terrain adapter:** implement a separate LOLA product adapter after selecting and verifying a specific GDRDEM product, its projection, sample type, scaling, coordinate frame and nodata rules. Do not reuse the MOLA parser by assumption.
+5. **Matched-scale terrain comparison:** compare terrain distributions at equivalent physical support, with explicit resampling, footprint, projection, mask and uncertainty rules. Means and standard deviations alone are not a validated analog metric.
+6. **Scientific validation:** pre-register target variables and tolerances, use independent reference calculations and known analog regions, run negative controls and sensitivity experiments, and publish a limitations report.
+
+`main` remains unchanged. Do not merge or deploy `scientific-rebuild` until real-data integration tests and independent validation are complete. Synthetic fixtures remain software tests only and must never be included in production evidence.
