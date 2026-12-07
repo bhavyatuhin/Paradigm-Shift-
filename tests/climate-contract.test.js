@@ -26,6 +26,10 @@ test('monthly climate candidates require the same complete requested years', () 
   assert.match(html, /full\.length !== want/);
 });
 
+test('daily climate parser validates ISO date strings with a digit pattern', () => {
+  assert.ok(html.includes('if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(t))'));
+});
+
 test('daily climate candidates require every daily value and never prorate precipitation', () => {
   assert.match(html, /a\.t\.length === days && a\.pn === days/);
   assert.match(html, /missing daily values are not prorated/);
