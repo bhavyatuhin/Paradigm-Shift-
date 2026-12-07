@@ -4,6 +4,6 @@
   "private": true,
   "description": "Reproducible tests for Paradigm Shift scientific modules",
   "scripts": {
-    "test:science": "node --test tests/science.test.js"
+    "test:science": "node --test tests/*.test.js"
   }
 }
