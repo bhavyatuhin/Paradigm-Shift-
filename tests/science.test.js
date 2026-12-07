@@ -195,7 +195,7 @@ test('terrain analysis derives the expected slope of a synthetic plane', () => {
     'cellsize 0.001', 'NODATA_value -9999', ...rows
   ].join('\n');
   const parsed = Terrain.parseAscGrid(ascii, { body: 'Mars', dataset: 'synthetic planar fixture' });
-  assert.equal(parsed.ok, true);
+  assert.equal(parsed.ok, true, parsed.error);
   const result = Terrain.analysePlanetSite(
     { id: 'plane', name: 'Synthetic plane', lat: 0, lon: 0, radiusKm: 0.2 },
     parsed.grid,
@@ -257,7 +257,7 @@ test('physical baseline selects independent strides for different native grid sc
   }
   const fine = constantGrid(101, 0.001, 0.0505);
   const coarse = constantGrid(101, 0.01, 0.505);
-  assert.equal(fine.ok, true);
+  assert.equal(fine.ok, true, fine.error);
   assert.equal(coarse.ok, true);
   const meta = { body: 'Mars', dataset: 'synthetic scale fixture', radiusM: Terrain.RADII.Mars };
   const site = { id: 'scale', name: 'Scale fixture', lat: 0, lon: 0, radiusKm: 1.2 };
