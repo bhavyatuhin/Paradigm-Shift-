@@ -113,7 +113,12 @@ def _image_pointer(label: dict[str, Any]) -> str:
     raw = _text(label["global"], "^IMAGE")
     quoted = re.findall(r'"([^"]+)"', raw)
     if quoted:
+        pointer = re.search(r',\\s*(\\d+)\\s*\\)', raw)
+        if pointer and int(pointer.group(1)) != 1:
+            raise PDS3Error("Only a detached IMAGE beginning at record 1 is supported by this MOLA adapter.")
         return Path(quoted[0]).name
+    if raw.strip().startswith("("):
+        raise PDS3Error("Unsupported PDS ^IMAGE pointer syntax.")
     return Path(raw.split(",")[0].strip().strip("() ")).name
 
 
@@ -354,8 +359,11 @@ def prepare_crop(
         "valueUnit": "m",
         "verticalDatum": "MOLA areoid from Goddard Mars potential model GMM3 (mgm1025), degree/order 50; topography is planetary radius minus areoid radius",
         "radiusM": dem["radius_m"],
-        "timeStart": dem["time_start"],
-        "timeEnd": dem["time_end"],
+        "timeStart": dem["time_start"][:10],
+        "timeEnd": dem["time_end"][:10],
+        "timeStartPrecise": dem["time_start"],
+        "timeEndPrecise": dem["time_end"],
+        "temporalSupportDescription": "PDS START_TIME/STOP_TIME product fields; the product DESCRIPTION specifies primary/extended mapping-phase nadir observations from February 1999 through June 2001, plus selected off-nadir polar observations from 1998.",
         "productCreationTime": dem["product_creation_time"],
         "mapProjection": "SIMPLE CYLINDRICAL",
         "mapResolutionPixelsPerDegree": dem["resolution"],
@@ -377,6 +385,8 @@ def prepare_crop(
             "rowOrder": "north-to-south",
             "columnOrder": "west-to-east",
         },
+        "dataSemantics": "Each MEGT sample is median observed topography in its 1/128-degree bin. The product supplies interpolated values where no observations lie in the bin; MEGC is the companion number-of-observations-per-bin raster used to mask those cells.",
+        "validElevationRangeM": [min(valid_values), max(valid_values)],
         "countMask": {
             "countProductId": counts["product_id"],
             "minimumObservationsPerBin": min_count,
