@@ -206,3 +206,36 @@ Canonical documentation:
 - No current candidate ranking has been independently validated.
 - No mission-site suitability, safety or probability claim is supported.
 - Static source inspection identifies risks and requirements; it is not a substitute for unit, integration and scientific validation tests.
+
+
+## 7. Additional cross-checks from the first executable test run
+
+The first GitHub Actions run executed 16 deterministic tests. Fifteen passed; the initial matching-engine test fixture failed because it marked a value as `derived` without supplying `processingHistory`. The data core correctly rejected it with `DERIVED_WITHOUT_HISTORY`. The fixture was corrected to include an explicit synthetic derivation record. This is evidence that the validator enforces provenance requirements; it is not a production-code defect.
+
+The synthetic planar DEM test passed: the current terrain engine's Horn-style slope calculation returned the analytical slope expected from the specified planetary radius and grid spacing. This is a narrow algorithmic unit test only; it does not validate real raster orientation, PDS import, edge handling, or cross-body comparability.
+
+### P0 — The Mars climate profile compares unlike physical quantities
+
+The existing `mars-cold-arid-terrain-ops` profile uses a Mars average-temperature target near 214 K, cited from a Mars factsheet. The Earth live climate adapter supplies 2 m air temperature from reanalysis. The profile's own caveat acknowledges that Mars factsheet values are surface/near-surface averages and Earth values are generally 2 m air temperature, but the temperature feature remains required and is not programmatically blocked from scoring.
+
+A caveat alone is not a sufficient safeguard when the engine can still produce a numerical match. The Mars target and Earth observation must share a defined measurand: surface skin temperature versus air temperature, measurement/model height, local time, season, averaging period, spatial support, and coordinate convention. Until a compatible Mars dataset and comparison definition are available, this feature must be informational/unavailable for cross-world scoring. The same principle applies to any variable whose physical definition differs across bodies.
+
+The profile's aridity feature is safer: it requires a UNEP-style precipitation/potential-evapotranspiration method, while the older `EAEReal` adapter explicitly creates a different project-defined precipitation index. The matching engine's `methodMustMatch: 'UNEP'` should reject that index. Preserve this distinction; do not relabel the project index as UNEP aridity.
+
+### P1 — Candidate climate records need common temporal support
+
+Both the POWER monthly parser and Open-Meteo parser accept a subset of complete years (at least eight of ten). Different candidate coordinates may therefore be evaluated over different actual years. Even when each individual record reports coverage, comparing their averages can confound spatial differences with different temporal windows.
+
+**Required repair:** for a multi-candidate comparison, establish one common temporal window and common valid-year set before ranking. Either require the same complete years at every candidate, or compute and report a documented common intersection. Do not compare candidate means across different periods without an explicit temporal-comparability warning and a sensitivity analysis.
+
+### P1 — Planetary/global raster edge handling needs periodic longitude support
+
+The generic planetary grid sampler converts the requested centre longitude into the grid's 0–360 or -180–180 domain, but the sampler does not wrap neighbour indices across a global longitude seam. Footprints near the prime meridian or antimeridian can therefore count valid global raster cells as outside-grid/missing and fail coverage or distort slope/roughness metrics.
+
+**Required repair:** add explicit periodic-longitude metadata and wrap neighbour sampling only for verified global periodic grids. Regional tiles must not wrap. Add deterministic tests at both longitude seams, including footprints crossing 0° and 180°.
+
+### P1 — DEM metric semantics must distinguish source values from derived products
+
+NASADEM is a merged/reprocessed DEM product, not a raw pointwise elevation instrument reading. The current observation adapter labels the nearest NASADEM raster sample `observed`, while other footprint metrics are `derived`. The interface's phrase "dataset value" is more precise than "direct observation".
+
+**Required repair:** define evidence classes precisely. Preserve the fact that a cell value is taken directly from a named raster, while describing the raster itself as a processed elevation product. Do not let `observed` imply an in-situ ground survey or raw altimetry shot. Derived metrics must include their processing history and scale metadata.
