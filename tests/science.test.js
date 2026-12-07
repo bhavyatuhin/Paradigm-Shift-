@@ -259,6 +259,41 @@ test('Mars climate templates refuse Earth-to-Mars temperature and aridity scorin
   }
 });
 
+test('matching engine only tests conflicts for observations with identical declared support', () => {
+  const profile = makeProfile();
+  const base = makeObservation({ uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'K' } });
+  const sameSupport = makeObservation({
+    id: 'TEST.OBS.002',
+    measurement: { value: 20, unit: 'C', method: 'synthetic unit-test fixture; 2 m air temperature' },
+    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'K' }
+  });
+  let result = Matching.evaluate({ profile, candidates: [{ id: 'same-support', observations: [base, sameSupport] }], options: {} });
+  assert.equal(result.results[0].features[0].state, 'conflict');
+
+  const differentPeriod = makeObservation({
+    id: 'TEST.OBS.003', time: { start: '2005-01-01', end: '2014-12-31' },
+    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'K' }
+  });
+  result = Matching.evaluate({ profile, candidates: [{ id: 'different-period', observations: [base, differentPeriod] }], options: {} });
+  assert.equal(result.results[0].features[0].state, 'incomparable_observations');
+  assert.equal(result.results[0].similarity.value, null);
+
+  const differentScale = makeObservation({
+    id: 'TEST.OBS.004', spatialResolution: { value: 1000, unit: 'm' },
+    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'K' }
+  });
+  result = Matching.evaluate({ profile, candidates: [{ id: 'different-scale', observations: [base, differentScale] }], options: {} });
+  assert.equal(result.results[0].features[0].state, 'incomparable_observations');
+
+  const unknownSupport = makeObservation({
+    id: 'TEST.OBS.005', location: { latitude: 0, longitude: 0 },
+    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'K' }
+  });
+  result = Matching.evaluate({ profile, candidates: [{ id: 'unknown-support', observations: [base, unknownSupport] }], options: {} });
+  assert.equal(result.results[0].features[0].state, 'incomparable_observations');
+  assert.match(result.results[0].features[0].reason, /lack the metadata/);
+});
+
 test('report exports are deterministic for identical analysis input', () => {
   const analysis = Matching.evaluate({
     profile: makeProfile(),
