@@ -3365,6 +3365,7 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
   async function importGrid(file, meta) {
     D.errs = [];
     const missing = [];
+    if (meta.body !== "Mars" && meta.body !== "Moon") missing.push("planetary body");
     if (!meta.dataset) missing.push("dataset name");
     if (!meta.datasetId) missing.push("dataset/product identifier");
     if (!meta.version) missing.push("product version");
@@ -3454,7 +3455,7 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
     w.append(h("h3", { class: "ewh3", text: "3. Climate: NASA POWER monthly (2015 to 2024)" }), h("p", { class: "def", text: `One request per uncached candidate (up to ${D.cands.filter((c) => !(D.climate.get(c.key) && D.climate.get(c.key).rec.ok)).length} now), sent from your browser, with a short pause between requests and retry on rate limits. Responses are cached in this browser and reused, so repeating a run sends no new requests. A failed or incomplete response is shown as failed and leaves that candidate's climate MISSING.` }), h("div", { class: "ewact" }, fc, cx), h("p", { class: "def", id: "dsmsg", "aria-live": "polite", text: D.msg + (D.progress ? " " + D.progress : "") }));
     /* 4 planetary reference */
     w.append(h("h3", { class: "ewh3", text: "4. Mars and Moon reference terrain (optional import)" }), h("p", { class: "def", text: "MOLA (Mars) and LOLA (Moon) are not bundled and no planetary elevation is generated. If you have a MOLA or LOLA elevation subset as an ESRI ASCII grid in geographic degrees (for example exported from QGIS or GDAL), import it here to derive terrain targets from a named reference site. Map tiles are never used as elevation." }));
-    const body = h("select", { id: "dsbody", "aria-label": "Body" }, ["Mars", "Moon"].map((v) => h("option", { value: v, text: v })));
+    const body = h("select", { id: "dsbody", "aria-label": "Body" }, [h("option", { value: "", text: "Select body" }), ...["Mars", "Moon"].map((v) => h("option", { value: v, text: v }))]);
     const ds = h("input", { type: "text", placeholder: "dataset name", id: "dsgn", "aria-label": "Dataset name" });
     const datasetId = h("input", { type: "text", placeholder: "product identifier (PDS product ID)", id: "dsgid", "aria-label": "Dataset identifier" });
     const version = h("input", { type: "text", placeholder: "product version", id: "dsversion", "aria-label": "Product version" });
@@ -3464,7 +3465,7 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
     const lonDir = h("select", { id: "dslon", "aria-label": "Longitude direction" }, [h("option", { value: "", text: "Longitude direction" }), h("option", { value: "east", text: "East-positive" }), h("option", { value: "west", text: "West-positive (unsupported)" })]);
     const datum = h("input", { type: "text", placeholder: "vertical datum / reference surface", id: "dsdatum", "aria-label": "Vertical datum" });
     const radius = h("input", { type: "number", step: "any", min: "1", placeholder: "body reference radius (m) from label", id: "dsradius", "aria-label": "Body reference radius in metres" });
-    const unit = h("select", { id: "dsgunit", "aria-label": "Grid elevation units" }, ["m", "km", "DN"].map((v) => h("option", { value: v, text: v })));
+    const unit = h("select", { id: "dsgunit", "aria-label": "Grid elevation units" }, [h("option", { value: "", text: "Elevation units" }), ...["m", "km", "DN"].map((v) => h("option", { value: v, text: v }))]);
     const gin = h("input", { type: "file", id: "dsgrid", accept: ".asc,.txt", "aria-label": "ASCII grid" });
     gin.onchange = () => gin.files[0] && importGrid(gin.files[0], {
       body: body.value, dataset: ds.value.trim(), datasetId: datasetId.value.trim(), version: version.value.trim(),
