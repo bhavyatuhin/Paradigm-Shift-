@@ -142,32 +142,40 @@
 
   /** Diurnal coverage from SOURCE-SUPPLIED local solar time only. Observations without it are counted as unknown. */
   function diurnalCoverage(observations, binHours) {
-    binHours = binHours || 4;
-    if (24 % binHours !== 0) throw new RangeError('binHours must divide 24.');
-    var bins = [], unknown = 0, n = 24 / binHours;
+    binHours = binHours === undefined ? 4 : binHours;
+    if (!isNum(binHours) || Math.floor(binHours) !== binHours || binHours < 1 || binHours > 24 || 24 % binHours !== 0) {
+      throw new RangeError('binHours must be a positive integer divisor of 24.');
+    }
+    var bins = [], unknown = 0, invalid = 0, n = 24 / binHours;
     for (var i = 0; i < n; i++) bins.push({ from: i * binHours, to: (i + 1) * binHours, count: 0 });
     (observations || []).forEach(function (o) {
       var t = o && o.time && o.time.localSolarTime;
       if (!isNum(t)) { unknown++; return; }
-      bins[Math.min(n - 1, Math.floor(t / binHours))].count++;
+      if (t < 0 || t >= 24) { invalid++; return; }
+      bins[Math.floor(t / binHours)].count++;
     });
-    return { bins: bins, unknownLocalTime: unknown, note: 'Uses time.localSolarTime as supplied by the source; local solar time is not computed here.' };
+    return { bins: bins, unknownLocalTime: unknown, invalidLocalTime: invalid,
+      note: 'Uses source-supplied local solar time in [0, 24); out-of-range values are excluded and counted as invalid. Local solar time is not computed here.' };
   }
 
   /** Seasonal coverage from SOURCE-SUPPLIED season values of one system (default solar longitude Ls, in degrees). */
   function seasonCoverage(observations, options) {
     options = options || {};
-    var system = options.system || 'Ls', binDeg = options.binDeg || 30;
-    if (360 % binDeg !== 0) throw new RangeError('binDeg must divide 360.');
-    var n = 360 / binDeg, bins = [], unknown = 0, otherSystem = 0;
+    var system = options.system || 'Ls', binDeg = options.binDeg === undefined ? 30 : options.binDeg;
+    if (!isNum(binDeg) || Math.floor(binDeg) !== binDeg || binDeg < 1 || binDeg > 360 || 360 % binDeg !== 0) {
+      throw new RangeError('binDeg must be a positive integer divisor of 360.');
+    }
+    var n = 360 / binDeg, bins = [], unknown = 0, otherSystem = 0, invalid = 0;
     for (var i = 0; i < n; i++) bins.push({ from: i * binDeg, to: (i + 1) * binDeg, count: 0 });
     (observations || []).forEach(function (o) {
       var s = o && o.time && o.time.season;
       if (!isObj(s)) { unknown++; return; }
-      if (s.system !== system || !isNum(s.value)) { otherSystem++; return; }
-      bins[Math.min(n - 1, Math.floor(s.value / binDeg))].count++;
+      if (s.system !== system) { otherSystem++; return; }
+      if (!isNum(s.value) || s.value < 0 || s.value >= 360) { invalid++; return; }
+      bins[Math.floor(s.value / binDeg)].count++;
     });
-    return { system: system, bins: bins, unknownSeason: unknown, otherSystem: otherSystem, note: 'Uses time.season as supplied by the source; seasons are not computed from dates.' };
+    return { system: system, bins: bins, unknownSeason: unknown, otherSystem: otherSystem, invalidSeason: invalid,
+      note: 'Uses source-supplied season angle in [0, 360); out-of-range values are excluded and counted as invalid. Seasons are not computed from dates.' };
   }
 
   function aggregationSummary(observations) {
