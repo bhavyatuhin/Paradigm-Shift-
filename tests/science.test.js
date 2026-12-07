@@ -237,3 +237,97 @@ test('global planetary grids wrap longitude across the 0/360-degree seam', () =>
   assert.equal(result.coverage.fraction, 1);
   assert.equal(result.coverage.missingTileCells, 0);
 });
+
+test('derived observations require a processing history', () => {
+  const result = Core.validateObservation(makeObservation({ processingHistory: undefined }));
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some((issue) => issue.code === 'DERIVED_WITHOUT_HISTORY'));
+});
+
+test('physical baseline selects independent strides for different native grid scales', () => {
+  function constantGrid(n, cell, extent) {
+    const rows = Array.from({ length: n }, () => Array(n).fill('0').join(' '));
+    const half = extent;
+    const ascii = [
+      'ncols ' + n, 'nrows ' + n,
+      'xllcorner ' + (-half), 'yllcorner ' + (-half),
+      'cellsize ' + cell, 'NODATA_value -9999', ...rows
+    ].join('\\n');
+    return Terrain.parseAscGrid(ascii, { body: 'Mars', dataset: 'synthetic scale fixture' });
+  }
+  const fine = constantGrid(101, 0.001, 0.0505);
+  const coarse = constantGrid(101, 0.01, 0.505);
+  assert.equal(fine.ok, true);
+  assert.equal(coarse.ok, true);
+  const meta = { body: 'Mars', dataset: 'synthetic scale fixture', radiusM: Terrain.RADII.Mars };
+  const site = { id: 'scale', name: 'Scale fixture', lat: 0, lon: 0, radiusKm: 1.2 };
+  const a = Terrain.analysePlanetSite(site, fine.grid, meta, { minCoverage: 0.9, baselineM: 500 });
+  const b = Terrain.analysePlanetSite(site, coarse.grid, meta, { minCoverage: 0.9, baselineM: 500 });
+  assert.equal(a.status, 'ok');
+  assert.equal(b.status, 'ok');
+  assert.ok(Math.abs(a.provenance.slopeBaselineM - 500) < 100);
+  assert.ok(Math.abs(b.provenance.slopeBaselineM - 500) < 100);
+  assert.notEqual(a.strideX, b.strideX);
+  assert.equal(a.provenance.requestedSlopeBaselineM, 500);
+  assert.ok(a.provenance.nativeCellSizeM.mean < b.provenance.nativeCellSizeM.mean);
+});
+
+test('physical baseline compensates for longitude convergence at high latitude', () => {
+  const n = 101, cell = 0.001, half = 0.0505;
+  const rows = Array.from({ length: n }, () => Array(n).fill('0').join(' '));
+  const ascii = [
+    'ncols 101', 'nrows 101',
+    'xllcorner ' + (-half), 'yllcorner 59.9495',
+    'cellsize 0.001', 'NODATA_value -9999', ...rows
+  ].join('\\n');
+  const parsed = Terrain.parseAscGrid(ascii, { body: 'Mars', dataset: 'synthetic high-latitude fixture' });
+  assert.equal(parsed.ok, true);
+  const result = Terrain.analysePlanetSite(
+    { id: 'highlat', name: 'High latitude fixture', lat: 60, lon: 0, radiusKm: 1.2 },
+    parsed.grid,
+    { body: 'Mars', dataset: 'synthetic high-latitude fixture', radiusM: Terrain.RADII.Mars },
+    { minCoverage: 0.9, baselineM: 500 }
+  );
+  assert.equal(result.status, 'ok');
+  assert.notEqual(result.strideX, result.strideY);
+  assert.ok(Math.abs(result.provenance.slopeBaselineXM - 500) < 50);
+  assert.ok(Math.abs(result.provenance.slopeBaselineYM - 500) < 50);
+});
+
+test('planetary terrain observations preserve body, dataset, frame and scale provenance', () => {
+  Terrain.registerFeatures(Core);
+  const rows = Array.from({ length: 21 }, () => Array(21).fill('100').join(' '));
+  const ascii = [
+    'ncols 21', 'nrows 21', 'xllcorner -0.0105', 'yllcorner -0.0105',
+    'cellsize 0.001', 'NODATA_value -9999', ...rows
+  ].join('\\n');
+  const meta = {
+    body: 'Mars',
+    dataset: 'MOLA MEGDR 128 px/degree',
+    datasetId: 'MOLA-MEGDR-128',
+    coordinateSystem: 'Mars planetocentric latitude, east-positive longitude (test metadata)',
+    provider: 'NASA PDS (test metadata)',
+    version: 'test fixture',
+    sourceUrl: 'https://example.org/mola-test',
+    verticalDatum: 'Mars reference radius (test fixture)',
+    timeStart: '1999-01-01',
+    timeEnd: '2001-01-01',
+    radiusM: Terrain.RADII.Mars
+  };
+  const parsed = Terrain.parseAscGrid(ascii, meta);
+  assert.equal(parsed.ok, true);
+  const result = Terrain.analysePlanetSite(
+    { id: 'mars-ref', name: 'Mars reference fixture', lat: 0, lon: 0, radiusKm: 0.3 },
+    parsed.grid, meta, { minCoverage: 0.9, baselineM: 500, now: '2026-12-08' }
+  );
+  const observations = Terrain.observationsFor(result, '2026-12-08');
+  const slope = observations.find((o) => o.feature === 'slope');
+  assert.ok(slope);
+  assert.equal(slope.body, 'Mars');
+  assert.equal(slope.provenance.datasetId, 'MOLA-MEGDR-128');
+  assert.equal(slope.location.coordinateSystem, meta.coordinateSystem);
+  assert.equal(slope.time.start, '1999-01-01');
+  assert.equal(slope.spatialResolution.unit, 'm');
+  assert.ok(Math.abs(slope.spatialResolution.value - result.provenance.slopeBaselineM) < 0.01);
+  assert.equal(Core.validateObservation(slope).valid, true);
+});
