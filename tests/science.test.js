@@ -289,7 +289,7 @@ test('NASADEM NUM error flag 255 is not counted as interpolation', () => {
   assert.equal(result.coverage.numClassCounts['251'], 1);
   assert.equal(result.coverage.numClassCounts['255'], 1);
   assert.equal(result.coverage.numErrorCells, 1);
-  assert.ok(Math.abs(result.coverage.interpolatedFraction - 2 / result.coverage.expected) < 1e-12);
+  assert.ok(Math.abs(result.coverage.interpolatedFraction - 2 / (result.coverage.expected - 1)) < 1e-12);
   assert.ok(Math.abs(result.coverage.numErrorFraction - 1 / result.coverage.expected) < 1e-12);
   assert.ok(result.reasons.some((reason) => /ERROR \(255\)/.test(reason)));
 });
