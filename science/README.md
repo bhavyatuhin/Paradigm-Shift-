@@ -1,8 +1,6 @@
 # Scientific modules
 
-These files are exact source extractions from the existing inline application scripts in `index.html` on the baseline `main` commit. They are being separated on `scientific-rebuild` so the scientific core can be tested independently.
-
-**Important:** until the application is explicitly switched to load these files, `index.html` remains the runtime source of truth and these extracted files are audit/test copies. Do not edit one copy without synchronizing and testing the other. The next refactor will make these files authoritative and replace the duplicate inline blocks with ordered script references.
+These files were extracted from the original inline application scripts and are now the authoritative runtime source for the scientific core. `index.html` loads them as ordered classic scripts from `science/`; the duplicate inline copies have been removed.
 
 Modules:
 - `analog-data-core.js`
@@ -14,4 +12,21 @@ Modules:
 - `analog-report.js`
 - `terrain-nasadem.js`
 
-The modules are not evidence that any external data service has been verified. Synthetic values remain test fixtures only.
+The browser-side live climate adapter and discovery orchestration are still embedded in `index.html`; their pure parsers and orchestration contracts will be extracted and tested in a later phase.
+
+Run the dependency-free deterministic tests with:
+
+```sh
+npm run test:science
+```
+
+The GitHub Actions workflow runs these tests on pushes to `scientific-rebuild` and pull requests. Current tests use synthetic fixtures only to verify software behavior; these fixtures are not scientific observations and must never be exported as project evidence.
+
+The terrain module now:
+- accepts a requested physical derivative baseline and selects independent east-west/north-south strides for each grid;
+- records native input spacing, output sampling spacing, and achieved derivative support separately;
+- wraps longitude neighbours only for verified 360-degree global geographic grids;
+- requires explicit planetary body, product radius, coordinate frame, longitude direction, vertical datum, product ID/version, source, and elevation units;
+- preserves the body, source dataset, coordinate frame, time support and physical scale in emitted observations.
+
+The current planetary importer still accepts only preconverted geographic ESRI ASCII grids whose elevations are already metres. It does **not** yet parse native PDS IMG/LBL products, apply PDS scaling/offsets, or support projected polar grids. Never assume a raw PDS raster is already in metres.
