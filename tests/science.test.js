@@ -104,7 +104,7 @@ test('matching engine scores a valid derived observation reproducibly', () => {
   const result = Matching.evaluate(input);
   assert.equal(result.ok, true);
   assert.equal(result.results.length, 1);
-  assert.equal(result.results[0].features[0].state, 'scored');
+  assert.equal(result.results[0].features[0].state, 'scored', JSON.stringify(result.results[0], null, 2));
   assert.equal(result.results[0].similarity.value, 1);
   assert.equal(result.ranking[0].candidateId, 'candidate-a');
 });
