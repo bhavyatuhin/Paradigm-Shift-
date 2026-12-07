@@ -296,9 +296,9 @@ test('physical baseline compensates for longitude convergence at high latitude',
 
 test('planetary terrain observations preserve body, dataset, frame and scale provenance', () => {
   Terrain.registerFeatures(Core);
-  const rows = Array.from({ length: 21 }, () => Array(21).fill('100').join(' '));
+  const rows = Array.from({ length: 51 }, () => Array(51).fill('100').join(' '));
   const ascii = [
-    'ncols 21', 'nrows 21', 'xllcorner -0.0105', 'yllcorner -0.0105',
+    'ncols 51', 'nrows 51', 'xllcorner -0.0255', 'yllcorner -0.0255',
     'cellsize 0.001', 'NODATA_value -9999', ...rows
   ].join('\n');
   const meta = {
