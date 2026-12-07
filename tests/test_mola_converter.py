@@ -96,8 +96,8 @@ class MolaConverterTests(unittest.TestCase):
         )
         lines = ascii_grid.strip().splitlines()
         self.assertEqual(lines[:6], [
-            "ncols 2", "nrows 2", "xllcorner -1.000000000000",
-            "yllcorner -1.000000000000", "cellsize 1.000000000000",
+            "ncols 2", "nrows 2", "xllcorner -0.007812500000",
+            "yllcorner -0.007812500000", "cellsize 0.007812500000",
             "NODATA_value -9999",
         ])
         self.assertEqual(lines[6:], ["15 -9999", "-9999 20"])
@@ -112,22 +112,22 @@ class MolaConverterTests(unittest.TestCase):
     def test_mismatched_dem_and_count_resolution_is_rejected(self):
         self.count_label.write_text(make_label("counts", self.count_image.name, line_offset=3.5), encoding="ascii")
         with self.assertRaisesRegex(MOLA.PDS3Error, "disagree on line_offset"):
-            MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image, (-1, 1, -1, 1))
+            MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image, (-1/128, 1/128, -1/128, 1/128))
 
     def test_wrong_sample_encoding_is_rejected(self):
         self.dem_label.write_text(make_label("dem", self.dem_image.name, sample_type="LSB_INTEGER"), encoding="ascii")
         with self.assertRaisesRegex(MOLA.PDS3Error, "Unsupported dem sample encoding"):
-            MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image, (-1, 1, -1, 1))
+            MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image, (-1/128, 1/128, -1/128, 1/128))
 
     def test_non_identity_scale_is_rejected_instead_of_guessed(self):
         self.dem_label.write_text(make_label("dem", self.dem_image.name, scale=0.5), encoding="ascii")
         with self.assertRaisesRegex(MOLA.PDS3Error, "identity scale/offset"):
-            MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image, (-1, 1, -1, 1))
+            MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image, (-1/128, 1/128, -1/128, 1/128))
 
     def test_image_size_must_match_pds_record_dimensions(self):
         self.dem_image.write_bytes(b"too short")
         with self.assertRaisesRegex(MOLA.PDS3Error, "size mismatch"):
-            MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image, (-1, 1, -1, 1))
+            MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image, (-1/128, 1/128, -1/128, 1/128))
 
     def test_crop_outside_product_bounds_is_rejected(self):
         with self.assertRaisesRegex(MOLA.PDS3Error, "outside the product tile bounds"):
@@ -136,12 +136,12 @@ class MolaConverterTests(unittest.TestCase):
     def test_crop_with_no_measured_bins_is_rejected(self):
         self.count_image.write_bytes(bytes(16))
         with self.assertRaisesRegex(MOLA.PDS3Error, "Every cell"):
-            MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image, (-1, 1, -1, 1))
+            MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image, (-1/128, 1/128, -1/128, 1/128))
 
     def test_minimum_count_threshold_is_explicit(self):
         ascii_grid, manifest = MOLA.prepare_crop(
             self.dem_label, self.dem_image, self.count_label, self.count_image,
-            (-1, 1, -1, 1), min_count=2,
+            (-1/128, 1/128, -1/128, 1/128), min_count=2,
         )
         self.assertEqual(manifest["countMask"]["minimumObservationsPerBin"], 2)
         self.assertEqual(manifest["countMask"]["validCells"], 1)
