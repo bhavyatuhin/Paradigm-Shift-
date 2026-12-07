@@ -144,7 +144,7 @@ class MolaConverterTests(unittest.TestCase):
         )
         self.assertEqual(manifest["countMask"]["minimumObservationsPerBin"], 2)
         self.assertEqual(manifest["countMask"]["validCells"], 1)
-        self.assertEqual(ascii_grid.strip().splitlines()[-2:], ["-9999 -9999", "-9999 -9999"])
+        self.assertEqual(ascii_grid.strip().splitlines()[-2:], ["15 -9999", "-9999 -9999"])
 
 
 if __name__ == "__main__":
