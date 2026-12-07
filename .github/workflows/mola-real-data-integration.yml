@@ -1,6 +1,9 @@
 name: MOLA real-data integration
 
 on:
+  push:
+    branches:
+      - scientific-rebuild
   workflow_dispatch:
 
 permissions:
