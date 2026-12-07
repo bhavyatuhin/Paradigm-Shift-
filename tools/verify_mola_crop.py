@@ -6,7 +6,6 @@ import argparse
 import hashlib
 import json
 import math
-import re
 import statistics
 import struct
 from pathlib import Path
@@ -37,6 +36,21 @@ def verify(args: argparse.Namespace) -> dict:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     dem = parse_pds3_label(dem_label)
     g, image, proj = dem["global"], dem["objects"]["IMAGE"], dem["objects"]["IMAGE_MAP_PROJECTION"]
+    count_meta = parse_pds3_label(count_label)
+    count_global = count_meta["global"]
+    count_image_meta = count_meta["objects"]["IMAGE"]
+    count_proj = count_meta["objects"]["IMAGE_MAP_PROJECTION"]
+    for key in ("DATA_SET_ID", "PRODUCT_VERSION_ID", "TARGET_NAME"):
+        if g.get(key) != count_global.get(key):
+            raise AssertionError(f"MEGT and MEGC labels disagree on {key}.")
+    for key in ("LINES", "LINE_SAMPLES", "SAMPLE_BITS", "SAMPLE_TYPE"):
+        if image.get(key) != count_image_meta.get(key):
+            raise AssertionError(f"MEGT and MEGC image labels disagree on {key}.")
+    for key in ("MAP_PROJECTION_TYPE", "MAP_RESOLUTION", "CENTER_LATITUDE", "CENTER_LONGITUDE",
+                "LINE_PROJECTION_OFFSET", "SAMPLE_PROJECTION_OFFSET", "COORDINATE_SYSTEM_NAME",
+                "POSITIVE_LONGITUDE_DIRECTION", "A_AXIS_RADIUS", "B_AXIS_RADIUS", "C_AXIS_RADIUS"):
+        if proj.get(key) != count_proj.get(key):
+            raise AssertionError(f"MEGT and MEGC map labels disagree on {key}.")
 
     lines = int(number(image["LINES"], "IMAGE.LINES"))
     samples = int(number(image["LINE_SAMPLES"], "IMAGE.LINE_SAMPLES"))
@@ -109,7 +123,7 @@ def verify(args: argparse.Namespace) -> dict:
 
     if not values:
         raise AssertionError("The selected crop contains no cells meeting the observation-count threshold.")
-    if manifest.get("productId") != g.get("PRODUCT_ID") or manifest.get("countProductId") != parse_pds3_label(count_label)["global"].get("PRODUCT_ID"):
+    if manifest.get("productId") != g.get("PRODUCT_ID") or manifest.get("countProductId") != count_global.get("PRODUCT_ID"):
         raise AssertionError("Manifest product IDs do not match the downloaded PDS labels.")
     if manifest.get("countMask", {}).get("validCells") != len(values):
         raise AssertionError("Manifest valid-cell count differs from independent source verification.")
