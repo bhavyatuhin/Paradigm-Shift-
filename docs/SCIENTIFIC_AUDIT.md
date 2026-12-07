@@ -239,3 +239,29 @@ The generic planetary grid sampler converts the requested centre longitude into 
 NASADEM is a merged/reprocessed DEM product, not a raw pointwise elevation instrument reading. The current observation adapter labels the nearest NASADEM raster sample `observed`, while other footprint metrics are `derived`. The interface's phrase "dataset value" is more precise than "direct observation".
 
 **Required repair:** define evidence classes precisely. Preserve the fact that a cell value is taken directly from a named raster, while describing the raster itself as a processed elevation product. Do not let `observed` imply an in-situ ground survey or raw altimetry shot. Derived metrics must include their processing history and scale metadata.
+
+
+## 8. Implemented on `scientific-rebuild` after the audit
+
+The following repairs are now present in the branch and are covered by deterministic automated tests:
+
+1. **Scientific modules separated from the HTML.** The data core, uncertainty, temporal, provenance, matching, mission-profile, report and terrain modules now live under `science/` and are loaded directly by `index.html`. The application no longer runs duplicate inline copies of those eight modules.
+2. **Automated test baseline.** A dependency-free Node test suite and GitHub Actions workflow have been added. The last completed run before the latest UI metadata-only commit passed 23/23 tests; the workflow also syntax-checks all remaining inline application scripts.
+3. **Physical terrain scale.** The terrain engine now accepts a requested baseline in metres and independently chooses east-west and north-south cell strides for each raster at the site's latitude. It records requested baseline, achieved x/y baselines, native cell spacing and output sampling spacing separately. The discovery tab defaults to a 500 m analysis baseline (a practical initial scale near the native spacing of global MOLA 128 px/degree and LOLA LDEM_64 grids; it is not a universal scientific constant and remains configurable).
+4. **Global longitude seam.** Verified 360-degree global geographic grids now wrap neighbour columns across their longitude seam. Regional grids do not wrap. A regression test covers a footprint crossing the 0/360-degree seam.
+5. **Observation provenance.** Terrain observations now preserve the actual body, dataset ID, coordinate frame, time support and scale. DEM cell values are no longer labelled as in-situ observations; all terrain values are classified as derived from a processed raster product, with processing history.
+6. **Planetary metadata gate.** The generic planetary grid path no longer silently falls back to a default body radius. It requires explicit Mars/Moon identity, product-specific radius, planetocentric latitude, east-positive longitude, elevation units already converted to metres, coordinate-system name, vertical datum, product ID/version and source URL/DOI. The UI asks for these values and refuses incomplete or unsupported metadata. This does not replace a native PDS importer; it prevents incomplete ASCII imports from entering the comparison workflow.
+7. **No automatic tolerance from site spread.** Importing a planetary reference site's means now creates targets with blank tolerances. The within-site standard deviation is descriptive only. A researcher must provide a separately justified tolerance before the target can be evaluated.
+8. **Climate labels and grid spacing.** The discovery heading no longer calls reanalysis "measured data". NASA POWER's MERRA-2 native angular grid is recorded as 0.5° latitude × 0.625° longitude; local candidate lattice spacing uses a conservative 0.625° minimum and warns that this does not guarantee distinct grid cells at high latitudes.
+
+### Still open after these repairs
+
+- Native PDS3/PDS4 MOLA and LOLA import with label-driven decoding, scaling/offset and product-specific projection/coordinate metadata.
+- Polar stereographic terrain support for lunar and Martian polar products.
+- A common physically comparable terrain-distribution method (not only means and standard deviations).
+- A complete climate adapter repair: mandatory units, explicit model selection, no silent precipitation prorating, common temporal support across candidates, cache provenance and live-service verification.
+- A matched planetary/Earth climate measurand. The current Mars average-temperature target and Earth 2 m air temperature must not be scored as if they were the same quantity.
+- Real-data integration tests using small, checksum-verified NASADEM, MOLA and LOLA samples.
+- Independent scientific validation and sensitivity analysis.
+
+The application has **not** yet been promoted to `main` or deployed from this branch. No real NASADEM/MOLA/LOLA tile was processed during these software tests; the terrain tests are synthetic algorithm fixtures only.
