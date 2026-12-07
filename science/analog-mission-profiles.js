@@ -23,7 +23,7 @@
       researchQuestion: 'Which scanned Earth regions are cold and have gentle terrain, as a first screen for Mars-like field tests?',
       intendedApplication: 'Demonstration of the matching engine on the website scan results (simulated data).',
       features: [
-        { feature: 'temperature_mean', role: 'required', weight: 3, weightRationale: 'Illustrative: temperature drives cold-soak and thermal-cycling behaviour of hardware.',
+        { feature: 'temperature_mean', role: 'informational', weight: null, unavailableReason: 'Not scored across worlds: the cited Mars value is a surface/near-surface average, while the available Earth adapter supplies 2 m air temperature. These are different measurands; a matched Mars/Earth thermal dataset and explicit comparison definition are required.',
           comparison: { method: 'target_value', target: 214, unit: 'K', tolerance: { value: 30, unit: 'K', basis: 'illustrative' } },
           targetStatus: 'reported', targetSource: { name: 'NASA NSSDCA Mars Fact Sheet (average temperature about 214 K); read from a search-result copy on 2026-10-11, confirm on the canonical page', url: NSSDCA },
           alternatives: [{ value: 220, unit: 'K', name: 'NASA JPL "Mars at a glance" (about -53 C)', url: JPL }],
@@ -34,10 +34,8 @@
           whyItMatters: 'Mobility and traverse planning.', caveat: 'The 15 degree figure is a placeholder, not a requirement.' },
         { feature: 'elevation', role: 'informational', weight: null, whyItMatters: 'Context for logistics.', caveat: 'No defensible Mars target is supplied, so it is reported, not scored.' }
       ],
-      hardConstraints: [
-        { id: 'not-hot-annual-mean', feature: 'temperature_mean', op: '<=', value: 300, unit: 'K', status: 'illustrative', rationale: 'Illustrative: removes regions that are warm year-round. A researcher must confirm or remove it.' }
-      ],
-      minimumEvidence: { minWeightedCoverage: 0.6, minScoredFeatures: 2, requireAllRequired: true },
+      hardConstraints: [],
+      minimumEvidence: { minWeightedCoverage: 0.6, minScoredFeatures: 1, requireAllRequired: true },
       missingDataPolicy: { policy: 'not_scored_report_coverage', description: 'A feature without compatible usable data is not scored (never zero).' },
       caveats: ['Two features cannot characterise a Mars analog: geology, atmosphere, radiation and many other properties are not assessed.', 'A high closeness is a screening signal, not a recommendation.'],
       references: [{ name: 'NASA NSSDCA Mars Fact Sheet', url: NSSDCA }, { name: 'NASA JPL Mars at a glance', url: JPL }]
@@ -49,13 +47,13 @@
       researchQuestion: 'Which Earth locations share a cold, hyper-arid climatic regime with present-day Mars, as a first screen for field-test site selection?',
       intendedApplication: 'Environmental analog screening for equipment and procedure testing (not geology, not habitability).',
       features: [
-        { feature: 'temperature_mean', role: 'required', weight: 3, weightRationale: 'Illustrative: temperature drives cold-soak and thermal-cycling behaviour of hardware, so it is weighted highest. A researcher must set this.',
+        { feature: 'temperature_mean', role: 'informational', weight: null, unavailableReason: 'Not scored across worlds: the cited Mars value is a surface/near-surface average, while the available Earth adapter supplies 2 m air temperature. These are different measurands; a matched Mars/Earth thermal dataset and explicit comparison definition are required.',
           comparison: { method: 'target_value', target: 214, unit: 'K', tolerance: { value: 30, unit: 'K', basis: 'illustrative' } },
           targetStatus: 'reported', targetSource: { name: 'NASA NSSDCA Mars Fact Sheet (average temperature about 214 K); value read from a search-result copy on 2026-10-11, confirm on the canonical page', url: NSSDCA },
           alternatives: [{ value: 220, unit: 'K', name: 'NASA JPL "Mars at a glance" (about -53 C)', url: JPL }],
           whyItMatters: 'Cold-regime operation: freeze-thaw, cold-soaked hardware, ice stability.',
           caveat: 'Mars values are surface or near-surface averages that vary strongly with latitude, season and time of day; Earth values are usually 2 m air temperature. Not equivalent quantities.' },
-        { feature: 'aridity_index', role: 'required', weight: 2, weightRationale: 'Illustrative: extreme dryness is the second defining property of the target regime.',
+        { feature: 'aridity_index', role: 'required', weight: 2, weightRationale: 'Illustrative: extreme dryness is the second defining property of the target regime.', unavailableReason: 'Not scored across worlds: a terrestrial UNEP precipitation/potential-evapotranspiration index is not a validated Mars dryness measurand. A traceable Mars climate product and a physically defined cross-world dryness metric are required.'
           comparison: { method: 'max', target: 0.05, unit: '1', tolerance: { value: 0.05, unit: '1', basis: 'illustrative' } },
           methodMustMatch: 'UNEP', targetStatus: 'illustrative', targetSource: { name: 'UNEP aridity-index classification places hyper-arid below about 0.05 (commonly cited; not verified in this session)', url: null },
           whyItMatters: 'Dryness limits liquid water, weathering and biology, as on present-day Mars.',
