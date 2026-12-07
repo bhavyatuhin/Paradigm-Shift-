@@ -172,7 +172,7 @@
   function supportRelation(list) {
     if (list.length < 2) return { state: 'aligned', groups: 1 };
     var signatures = list.map(supportSignature);
-    if (signatures.some(function (s) { return s === null; })) return { state: 'unknown', groups: null };
+    if (signatures.some(function (s) { return s === null; })) return { state: 'support_unknown', groups: null };
     var unique = {};
     signatures.forEach(function (s) { unique[s] = true; });
     var count = Object.keys(unique).length;
@@ -189,7 +189,7 @@
       var c = Unc.consistent({ value: chosen.measurement.value, uncertainty: chosen.uncertainty }, { value: o.measurement.value, uncertainty: o.uncertainty }, 2);
       return c.consistent === 'unknown' ? 'unknown' : (c.consistent ? 'false' : 'true');
     });
-    return { conflict: res.indexOf('true') !== -1 ? true : (res.indexOf('unknown') !== -1 ? 'unknown' : false), among: among };
+    return { conflict: res.indexOf('true') !== -1 ? true : (res.indexOf('unknown') !== -1 ? 'consistency_unknown' : false), among: among };
   }
 
   /* ---------------------------------------------------------------- hard constraints */
@@ -203,10 +203,12 @@
       out.conflictingObservationIds = cf.among;
       return out;
     }
-    if (cf.conflict === 'incomparable' || cf.conflict === 'unknown') {
+    if (cf.conflict === 'incomparable' || cf.conflict === 'support_unknown' || cf.conflict === 'consistency_unknown') {
       out.reason = cf.conflict === 'incomparable'
         ? 'Multiple observations of ' + h.feature + ' have different temporal or spatial support / measurement definitions. They are not aggregated or selected; the constraint is not assessed.'
-        : 'Multiple observations of ' + h.feature + ' lack complete support metadata, so comparability cannot be established. The constraint is not assessed.';
+        : cf.conflict === 'support_unknown'
+          ? 'Multiple observations of ' + h.feature + ' lack complete support metadata, so comparability cannot be established. The constraint is not assessed.'
+          : 'Multiple aligned observations of ' + h.feature + ' cannot be checked for consistency because uncertainty is unavailable. The constraint is not assessed.';
       out.observationIds = cf.among;
       return out;
     }
@@ -292,7 +294,7 @@
         original: chosen.measurement.original || { value: chosen.measurement.value, unit: chosen.measurement.unit }, value: r6(chosen.measurement.value), unit: chosen.measurement.unit, conversion: chosen.measurement.conversion || null };
       if (list.length > 1) rec.alternatives = list.filter(function (o) { return o !== chosen; }).map(function (o) { return o.id; }).sort();
       if (cf.conflict === true) { rec.state = 'conflict'; rec.reason = 'Observations disagree beyond their stated uncertainties (' + cf.among.join(', ') + '). They are not averaged; the feature is unresolved and not scored.'; features.push(rec); return; }
-      if (cf.conflict === 'incomparable' || cf.conflict === 'unknown') {
+      if (cf.conflict === 'incomparable' || cf.conflict === 'support_unknown') {
         rec.state = 'incomparable_observations';
         rec.reason = cf.conflict === 'incomparable'
           ? 'Observations have different time periods, spatial support or measurement definitions. No aggregation or arbitrary selection is performed.'
@@ -303,6 +305,7 @@
         features.push(rec);
         return;
       }
+      if (cf.conflict === 'consistency_unknown') rec.flags.push('multiple_observations_consistency_unknown');
       if (Temp && f.maxAgeDays && opts.now) { var sc = Temp.staleCheck(chosen, { now: opts.now, maxAgeDays: f.maxAgeDays }); rec.age = sc; if (sc.status === 'stale') { rec.state = 'stale'; rec.reason = 'Observation is ' + Math.round(sc.ageDays) + ' days old (limit ' + f.maxAgeDays + ').'; features.push(rec); return; } if (sc.status === 'unknown_date') rec.flags.push('observation_time_unknown'); }
       else if (!(chosen.time && (chosen.time.start || chosen.time.end || chosen.time.acquired))) rec.flags.push('observation_time_unknown');
       var nonEv = NON_EVIDENCE.indexOf(chosen.dataStatus) !== -1 || chosen.synthetic === true;
