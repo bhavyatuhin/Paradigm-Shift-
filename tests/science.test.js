@@ -321,6 +321,44 @@ test('global planetary grids wrap longitude across the 0/360-degree seam', () =>
   assert.equal(result.coverage.missingTileCells, 0);
 });
 
+test('diurnal coverage rejects invalid local-solar-time values without crashing', () => {
+  const observations = [
+    { time: { localSolarTime: 0 } },
+    { time: { localSolarTime: 23.999 } },
+    { time: { localSolarTime: 24 } },
+    { time: { localSolarTime: -0.001 } },
+    { time: { localSolarTime: null } }
+  ];
+  const result = Temporal.diurnalCoverage(observations, 4);
+  assert.equal(result.bins[0].count, 1);
+  assert.equal(result.bins[5].count, 1);
+  assert.equal(result.invalidLocalTime, 2);
+  assert.equal(result.unknownLocalTime, 1);
+  for (const invalidBin of [0, -1, 1.5, 25, NaN]) {
+    assert.throws(() => Temporal.diurnalCoverage([], invalidBin), /positive integer divisor of 24/);
+  }
+});
+
+test('season coverage rejects out-of-domain angles and invalid bin widths', () => {
+  const observations = [
+    { time: { season: { system: 'Ls', value: 0 } } },
+    { time: { season: { system: 'Ls', value: 359.999 } } },
+    { time: { season: { system: 'Ls', value: 360 } } },
+    { time: { season: { system: 'Ls', value: -0.001 } } },
+    { time: { season: { system: 'Ls', value: null } } },
+    { time: { season: { system: 'Earth-season', value: 90 } } }
+  ];
+  const result = Temporal.seasonCoverage(observations, { binDeg: 30 });
+  assert.equal(result.bins[0].count, 1);
+  assert.equal(result.bins[11].count, 1);
+  assert.equal(result.invalidSeason, 2);
+  assert.equal(result.otherSystem, 1);
+  assert.equal(result.unknownSeason, 0);
+  for (const invalidBin of [0, -30, 2.5, 361, NaN]) {
+    assert.throws(() => Temporal.seasonCoverage([], { binDeg: invalidBin }), /positive integer divisor of 360/);
+  }
+});
+
 test('derived observations require a processing history', () => {
   const result = Core.validateObservation(makeObservation({ processingHistory: undefined }));
   assert.equal(result.valid, false);
