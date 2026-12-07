@@ -191,6 +191,12 @@
         hi = v + k * su.value;
       } else uncertainty = { standard: null, reason: su.reason };
     } else uncertainty = { standard: null, reason: 'No uncertainty supplied.' };
+    if (!uncertainty || uncertainty.standard === null) {
+      out.reason = 'Measurement uncertainty cannot be expressed as a standard uncertainty; the hard constraint is not assessed rather than treating unknown uncertainty as zero.';
+      out.observed = { value: r6(v), interval: null, unit: chosen.measurement.unit, observationId: chosen.id, dataStatus: chosen.dataStatus, synthetic: chosen.synthetic === true };
+      out.uncertainty = uncertainty;
+      return out;
+    }
     if (h.op === 'between') {
       var a = ct(h.range[0]), b = ct(h.range[1]);
       if (a === null || b === null || a > b) { out.reason = 'Constraint range is invalid or its unit is not convertible.'; return out; }
