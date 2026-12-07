@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Independently verify a MOLA crop against the original MEGT/MEGC binary samples."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import re
+import statistics
+import struct
+from pathlib import Path
+
+from tools.mola_megdr_to_ascii import parse_pds3_label
+
+
+def number(value: str, name: str) -> float:
+    match = re.match(r"^\\s*([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[Ee][+-]?\\d+)?)", str(value))
+    if not match:
+        raise ValueError(f"Cannot parse numeric label field {name}: {value!r}")
+    return float(match.group(1))
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def verify(args: argparse.Namespace) -> dict:
+    dem_label, dem_image = Path(args.dem_label), Path(args.dem_image)
+    count_label, count_image = Path(args.count_label), Path(args.count_image)
+    grid_path, manifest_path = Path(args.grid), Path(args.manifest)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    dem = parse_pds3_label(dem_label)
+    g, image, proj = dem["global"], dem["objects"]["IMAGE"], dem["objects"]["IMAGE_MAP_PROJECTION"]
+
+    lines = int(number(image["LINES"], "IMAGE.LINES"))
+    samples = int(number(image["LINE_SAMPLES"], "IMAGE.LINE_SAMPLES"))
+    resolution = number(proj["MAP_RESOLUTION"], "MAP_RESOLUTION")
+    center_lat = number(proj["CENTER_LATITUDE"], "CENTER_LATITUDE")
+    center_lon = number(proj["CENTER_LONGITUDE"], "CENTER_LONGITUDE")
+    line_offset = number(proj["LINE_PROJECTION_OFFSET"], "LINE_PROJECTION_OFFSET")
+    sample_offset = number(proj["SAMPLE_PROJECTION_OFFSET"], "SAMPLE_PROJECTION_OFFSET")
+    lat_min, lat_max, lon_min, lon_max = args.bounds
+
+    row_start = max(0, math.ceil(line_offset - 1 - (lat_max - center_lat) * resolution - 1e-10))
+    row_end = min(lines - 1, math.floor(line_offset - 1 - (lat_min - center_lat) * resolution + 1e-10))
+    col_start = max(0, math.ceil(sample_offset - 1 + (lon_min - center_lon) * resolution - 1e-10))
+    col_end = min(samples - 1, math.floor(sample_offset - 1 + (lon_max - center_lon) * resolution + 1e-10))
+    if row_start > row_end or col_start > col_end:
+        raise AssertionError("The requested crop contains no source pixel centres.")
+
+    raw_lines = grid_path.read_text(encoding="ascii").splitlines()
+    header = dict(line.split(maxsplit=1) for line in raw_lines[:6])
+    ncols, nrows = int(header["ncols"]), int(header["nrows"])
+    nodata = int(header["NODATA_value"])
+    grid = [[int(v) for v in line.split()] for line in raw_lines[6:]]
+    expected_rows, expected_cols = row_end - row_start + 1, col_end - col_start + 1
+    if (nrows, ncols) != (expected_rows, expected_cols) or len(grid) != nrows or any(len(row) != ncols for row in grid):
+        raise AssertionError("ASCII grid dimensions do not match independently derived source window.")
+
+    expected_size_dem = lines * samples * 2
+    expected_size_count = lines * samples
+    if dem_image.stat().st_size != expected_size_dem or count_image.stat().st_size != expected_size_count:
+        raise AssertionError("Downloaded binary dimensions do not match the PDS label.")
+
+    values, histogram, masked = [], {}, 0
+    with dem_image.open("rb") as dem_stream, count_image.open("rb") as count_stream:
+        for out_row, source_row in enumerate(range(row_start, row_end + 1)):
+            dem_stream.seek(source_row * samples * 2 + col_start * 2)
+            dem_raw = dem_stream.read(ncols * 2)
+            count_stream.seek(source_row * samples + col_start)
+            count_raw = count_stream.read(ncols)
+            if len(dem_raw) != ncols * 2 or len(count_raw) != ncols:
+                raise AssertionError(f"Short source read at row {source_row}.")
+            source_elevations = struct.unpack(">" + str(ncols) + "h", dem_raw)
+            for out_col, (elevation, count) in enumerate(zip(source_elevations, count_raw)):
+                histogram[str(count)] = histogram.get(str(count), 0) + 1
+                expected = elevation if count >= args.min_count else nodata
+                actual = grid[out_row][out_col]
+                if actual != expected:
+                    raise AssertionError(
+                        f"Cell mismatch at output row {out_row}, column {out_col}: "
+                        f"grid={actual}, source-derived={expected}, count={count}."
+                    )
+                if count >= args.min_count:
+                    if elevation == -32768:
+                        raise AssertionError("A valid-count cell contains the MEGT void sentinel.")
+                    values.append(elevation)
+                else:
+                    masked += 1
+
+    if not values:
+        raise AssertionError("The selected crop contains no cells meeting the observation-count threshold.")
+    if manifest.get("productId") != g.get("PRODUCT_ID") or manifest.get("countProductId") != parse_pds3_label(count_label)["global"].get("PRODUCT_ID"):
+        raise AssertionError("Manifest product IDs do not match the downloaded PDS labels.")
+    if manifest.get("countMask", {}).get("validCells") != len(values):
+        raise AssertionError("Manifest valid-cell count differs from independent source verification.")
+    if manifest.get("countMask", {}).get("maskedCells") != masked:
+        raise AssertionError("Manifest masked-cell count differs from independent source verification.")
+    if manifest.get("outputGrid", {}).get("sha256") != sha256(grid_path):
+        raise AssertionError("Manifest output-grid checksum does not match the generated ASCII grid.")
+
+    for source in manifest.get("sourceFiles", []):
+        source_path = {"MEGT44N180HB.LBL": dem_label, "MEGT44N180HB.IMG": dem_image,
+                       "MEGC44N180HB.LBL": count_label, "MEGC44N180HB.IMG": count_image}.get(source["name"].upper())
+        if source_path is None or source.get("sha256") != sha256(source_path):
+            raise AssertionError(f"Source checksum missing or incorrect for {source.get('name')}.")
+
+    ordered = sorted(values)
+    def quantile(p: float) -> float:
+        pos = (len(ordered) - 1) * p
+        lo, hi = math.floor(pos), math.ceil(pos)
+        return ordered[lo] + (ordered[hi] - ordered[lo]) * (pos - lo)
+
+    return {
+        "verification": "PASS",
+        "verificationMethod": "Every exported crop cell was independently reconstructed from the original big-endian MEGT samples and paired unsigned MEGC counts.",
+        "productId": manifest["productId"],
+        "countProductId": manifest["countProductId"],
+        "cropBounds": manifest["cropBounds"],
+        "gridDimensions": {"rows": nrows, "columns": ncols},
+        "observationCountThreshold": args.min_count,
+        "validCells": len(values),
+        "maskedCells": masked,
+        "totalCells": nrows * ncols,
+        "validFraction": len(values) / (nrows * ncols),
+        "countHistogram": histogram,
+        "elevationM": {
+            "minimum": min(values),
+            "p05": quantile(0.05),
+            "median": quantile(0.5),
+            "mean": statistics.fmean(values),
+            "p95": quantile(0.95),
+            "maximum": max(values),
+        },
+        "sourceSHA256": {p.name: sha256(p) for p in (dem_label, dem_image, count_label, count_image)},
+        "outputGridSHA256": sha256(grid_path),
+        "scientificScope": "Observed-bin MOLA median topography for this crop only; not a global terrain ranking, analog validation, or mission-suitability result.",
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dem-label", required=True)
+    parser.add_argument("--dem-image", required=True)
+    parser.add_argument("--count-label", required=True)
+    parser.add_argument("--count-image", required=True)
+    parser.add_argument("--grid", required=True)
+    parser.add_argument("--manifest", required=True)
+    parser.add_argument("--bounds", nargs=4, type=float, required=True)
+    parser.add_argument("--min-count", type=int, default=1)
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    result = verify(args)
+    Path(args.output).write_text(json.dumps(result, indent=2) + "\\n", encoding="utf-8")
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()
