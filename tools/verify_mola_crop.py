@@ -15,10 +15,11 @@ from tools.mola_megdr_to_ascii import parse_pds3_label
 
 
 def number(value: str, name: str) -> float:
-    match = re.match(r"^\\s*([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[Ee][+-]?\\d+)?)", str(value))
-    if not match:
-        raise ValueError(f"Cannot parse numeric label field {name}: {value!r}")
-    return float(match.group(1))
+    token = str(value).strip().split()[0]
+    try:
+        return float(token)
+    except (ValueError, IndexError) as exc:
+        raise ValueError(f"Cannot parse numeric label field {name}: {value!r}") from exc
 
 
 def sha256(path: Path) -> str:
@@ -156,7 +157,7 @@ def main() -> None:
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     result = verify(args)
-    Path(args.output).write_text(json.dumps(result, indent=2) + "\\n", encoding="utf-8")
+    Path(args.output).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))
 
 
