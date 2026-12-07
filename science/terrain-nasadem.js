@@ -69,10 +69,32 @@
     names: tiles.map(function (t) { return t.name; }), noData: function (site) { return "No imported tile covers this site. Import the NASADEM_HGT tile " + tileName(site.lat, site.lon) + "."; }, prov: function (site, opts, now) { return provenance(site, tiles, tiles.map(function (t) { return t.name; }), opts, now); } }; }
   function analyseSite(site, tiles, opts) { return analyseGrid(site, nasademGrid(tiles), opts); }
   function analyseGrid(site, G, opts) {
-    opts = opts || {}; var minCov = opts.minCoverage === undefined ? 0.9 : opts.minCoverage, now = opts.now || null, k = Math.max(1, Math.round(opts.stride || 1)), get = G.sampler, R = site.radiusKm * 1000, cs = G.cellSize(site.lat);
-    var res = { site: site, status: "ok", reasons: [], coverage: null, direct: null, calculated: null, provenance: null, stride: k };
+    opts = opts || {};
+    var minCov = opts.minCoverage === undefined ? 0.9 : opts.minCoverage, now = opts.now || null;
+    var get = G.sampler, R = site.radiusKm * 1000, cs = G.cellSize(site.lat);
+    var requestedBaselineM = Number.isFinite(opts.baselineM) && opts.baselineM > 0 ? opts.baselineM : null;
+    var legacyStride = Math.max(1, Math.round(opts.stride || 1));
+    var strideX = requestedBaselineM ? Math.max(1, Math.round(requestedBaselineM / cs.dx)) : legacyStride;
+    var strideY = requestedBaselineM ? Math.max(1, Math.round(requestedBaselineM / cs.dy)) : legacyStride;
+    var res = { site: site, status: "ok", reasons: [], coverage: null, direct: null, calculated: null, provenance: null,
+      stride: strideX === strideY ? strideX : null, strideX: strideX, strideY: strideY, requestedBaselineM: requestedBaselineM };
+    function attachScaleMetadata(prov) {
+      var bx = cs.dx * strideX, by = cs.dy * strideY;
+      prov.nativeCellSizeM = { x: Math.round(cs.dx * 10) / 10, y: Math.round(cs.dy * 10) / 10, mean: Math.round((cs.dx + cs.dy) / 2 * 10) / 10 };
+      prov.outputSampleSpacingM = { x: prov.nativeCellSizeM.x, y: prov.nativeCellSizeM.y };
+      prov.slopeBaselineCellsX = strideX;
+      prov.slopeBaselineCellsY = strideY;
+      prov.slopeBaselineXM = Math.round(bx * 10) / 10;
+      prov.slopeBaselineYM = Math.round(by * 10) / 10;
+      prov.slopeBaselineM = Math.round((bx + by) / 2 * 10) / 10;
+      prov.requestedSlopeBaselineM = requestedBaselineM;
+      prov.slopeBaselineCells = strideX === strideY ? strideX : null;
+      prov.processing += " Derivative stencil: " + strideX + " column cell(s) (" + prov.slopeBaselineXM + " m east-west at the site latitude) by " +
+        strideY + " row cell(s) (" + prov.slopeBaselineYM + " m north-south); output samples remain on the native grid (" +
+        prov.nativeCellSizeM.mean + " m mean cell spacing).";
+    }
     var loc = G.locate(site.lat, site.lon), gi0 = loc.gi, gj0 = loc.gj, c0 = get(gi0, gj0);
-    if (c0 === undefined) { res.status = "no_data"; res.reasons.push(G.noData(site)); res.provenance = G.prov(site, opts, now); return res; }
+    if (c0 === undefined) { res.status = "no_data"; res.reasons.push(G.noData(site)); res.provenance = G.prov(site, opts, now); attachScaleMetadata(res.provenance); return res; }
     var ry = Math.ceil(R / cs.dy) + 1, rx = Math.ceil(R / cs.dx) + 1, expected = 0, valid = 0, voids = 0, missing = 0, interp = 0, withNum = 0, zs = [], cells = [];
     for (var i = -ry; i <= ry; i++) for (var j = -rx; j <= rx; j++) {
       if (Math.hypot(i * cs.dy, j * cs.dx) > R) continue; expected++; var s = get(gi0 + i, gj0 + j);
@@ -81,12 +103,12 @@
     var slopes = [], tris = [];
     for (var q = 0; q < cells.length; q++) {
       var ci = cells[q][0], cj = cells[q][1], z = [], ok = true;
-      for (var di = -1; di <= 1 && ok; di++) for (var dj = -1; dj <= 1; dj++) { var t = get(gi0 + ci + di * k, gj0 + cj + dj * k); if (t === undefined || t.v === null) { ok = false; break; } z.push(t.v); }
-      if (!ok) continue; var m = G.cellSize(site.lat + ci * G.stepDeg), dx = m.dx * k, dy = m.dy * k, dzdx = ((z[2] + 2 * z[5] + z[8]) - (z[0] + 2 * z[3] + z[6])) / (8 * dx), dzdy = ((z[0] + 2 * z[1] + z[2]) - (z[6] + 2 * z[7] + z[8])) / (8 * dy);   /* z[0] is the north-west neighbour: row index grows to the north */
+      for (var di = -1; di <= 1 && ok; di++) for (var dj = -1; dj <= 1; dj++) { var t = get(gi0 + ci + di * strideY, gj0 + cj + dj * strideX); if (t === undefined || t.v === null) { ok = false; break; } z.push(t.v); }
+      if (!ok) continue; var m = G.cellSize(site.lat + ci * G.stepDeg), dx = m.dx * strideX, dy = m.dy * strideY, dzdx = ((z[2] + 2 * z[5] + z[8]) - (z[0] + 2 * z[3] + z[6])) / (8 * dx), dzdy = ((z[0] + 2 * z[1] + z[2]) - (z[6] + 2 * z[7] + z[8])) / (8 * dy);   /* z[0] is the north-west neighbour: row index grows to the north */
       slopes.push(Math.atan(Math.hypot(dzdx, dzdy)) / D2R); var ss = 0; for (var n = 0; n < 9; n++) if (n !== 4) ss += (z[n] - z[4]) * (z[n] - z[4]); tris.push(Math.sqrt(ss));
     }
     var frac = expected ? valid / expected : 0, center = G.centerOf(gi0, gj0); res.coverage = { expected: expected, valid: valid, voidCells: voids, missingTileCells: missing, fraction: frac, slopeCells: slopes.length, slopeFraction: expected ? slopes.length / expected : 0, interpolatedFraction: withNum ? interp / withNum : null, minRequired: minCov };
-    res.provenance = G.prov(site, opts, now); res.provenance.slopeBaselineCells = k; res.provenance.slopeBaselineM = Math.round(k * (cs.dx + cs.dy) / 2 * 10) / 10;
+    res.provenance = G.prov(site, opts, now); attachScaleMetadata(res.provenance);
     if (c0.v === null) res.reasons.push("The sample nearest the site centre is a void (no value); no centre elevation is reported.");
     if (frac < minCov) { res.status = "insufficient_coverage"; res.reasons.push("Only " + Math.round(frac * 100) + "% of the footprint has valid elevation (voids " + voids + ", cells outside the imported data " + missing + "); at least " + Math.round(minCov * 100) + "% is required, so no footprint metric is reported."); if (c0.v !== null) res.direct = { center_elevation_m: c0.v, center_sample: center }; return res; }
     zs.sort(function (a, b) { return a - b; }); var mean = zs.reduce(function (s, v) { return s + v; }, 0) / zs.length, sd = zs.length > 1 ? Math.sqrt(zs.reduce(function (s, v) { return s + (v - mean) * (v - mean); }, 0) / (zs.length - 1)) : null;
