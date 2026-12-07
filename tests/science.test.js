@@ -25,6 +25,7 @@ function makeObservation(overrides = {}) {
     time: { start: '2015-01-01', end: '2024-12-31' },
     spatialResolution: { value: 0.5, unit: 'deg' },
     dataStatus: 'derived',
+    processingHistory: [{ step: 'test-fixture', description: 'Synthetic value created only to test the engine contract.' }],
     provenance: { sourceName: 'Synthetic unit-test fixture', datasetId: 'TEST-FIXTURE-v1', sourceUrl: 'https://example.org/test-fixture' },
     ...overrides
   };
