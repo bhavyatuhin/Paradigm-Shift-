@@ -218,3 +218,22 @@ test('terrain tile naming and invalid HGT byte length are checked', () => {
   assert.equal(invalid.ok, false);
   assert.match(invalid.error, /3601 x 3601/);
 });
+
+test('global planetary grids wrap longitude across the 0/360-degree seam', () => {
+  const rows = Array.from({ length: 11 }, () => Array(360).fill('0').join(' '));
+  const ascii = [
+    'ncols 360', 'nrows 11', 'xllcorner 0', 'yllcorner -5.5',
+    'cellsize 1', 'NODATA_value -9999', ...rows
+  ].join('\\n');
+  const parsed = Terrain.parseAscGrid(ascii, { body: 'Moon', dataset: 'synthetic global seam fixture' });
+  assert.equal(parsed.ok, true);
+  const result = Terrain.analysePlanetSite(
+    { id: 'seam', name: 'Longitude seam fixture', lat: 0, lon: 0.5, radiusKm: 100 },
+    parsed.grid,
+    { body: 'Moon', dataset: 'synthetic global seam fixture', radiusM: Terrain.RADII.Moon },
+    { minCoverage: 0.9, stride: 1, now: '2026-12-08' }
+  );
+  assert.equal(result.status, 'ok');
+  assert.equal(result.coverage.fraction, 1);
+  assert.equal(result.coverage.missingTileCells, 0);
+});
