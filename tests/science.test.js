@@ -149,6 +149,74 @@ test('matching engine blocks simulated observations by default', () => {
   assert.equal(result.results[0].similarity.value, null);
 });
 
+test('hard constraints use the full measurement uncertainty interval', () => {
+  function run(value, uncertainty) {
+    const profile = makeProfile();
+    profile.hardConstraints = [{
+      id: 'maximum-temperature', feature: 'temperature_mean', op: '<=',
+      value: 5, unit: 'C', status: 'researcher_supplied',
+      rationale: 'Synthetic test boundary only.'
+    }];
+    const observation = makeObservation({
+      id: 'TEST.CONSTRAINT.001',
+      measurement: { value, unit: 'C', method: 'synthetic constraint test; 2 m air temperature' },
+      uncertainty: uncertainty === null ? undefined : { value: uncertainty, type: 'standard_uncertainty', unit: 'C' }
+    });
+    return Matching.evaluate({
+      profile,
+      candidates: [{ id: 'constraint-candidate', observations: [observation] }],
+      options: { intervalK: 2 }
+    }).results[0].missionSuitability.constraints[0];
+  }
+
+  assert.equal(run(4, 1).status, 'not_assessable',
+    'interval [2, 6] crosses the 5 C upper limit');
+  assert.equal(run(2, 1).status, 'satisfied',
+    'interval [0, 4] is fully within the upper limit');
+  assert.equal(run(8, 1).status, 'violated',
+    'interval [6, 10] is fully beyond the upper limit');
+  assert.equal(run(2, null).status, 'satisfied',
+    'without reported uncertainty, the point estimate is assessed but uncertainty is explicitly unknown');
+});
+
+test('hard constraints do not treat synthetic flags as real evidence', () => {
+  const profile = makeProfile();
+  profile.hardConstraints = [{
+    id: 'maximum-temperature', feature: 'temperature_mean', op: '<=',
+    value: 5, unit: 'C', status: 'researcher_supplied',
+    rationale: 'Synthetic test boundary only.'
+  }];
+  const observation = makeObservation({
+    id: 'TEST.CONSTRAINT.SYNTHETIC.001',
+    synthetic: true,
+    dataStatus: 'observed'
+  });
+  const result = Matching.evaluate({
+    profile,
+    candidates: [{ id: 'synthetic-constraint-candidate', observations: [observation] }],
+    options: {}
+  });
+  assert.equal(result.results[0].missionSuitability.constraints[0].status, 'not_assessable');
+});
+
+test('hard constraints refuse to choose between conflicting or uncheckable observations', () => {
+  const profile = makeProfile();
+  profile.hardConstraints = [{
+    id: 'maximum-temperature', feature: 'temperature_mean', op: '<=',
+    value: 5, unit: 'C', status: 'researcher_supplied',
+    rationale: 'Synthetic test boundary only.'
+  }];
+  const first = makeObservation({ id: 'TEST.CONSTRAINT.A.001', measurement: { value: 0, unit: 'C', method: 'synthetic fixture' } });
+  const second = makeObservation({ id: 'TEST.CONSTRAINT.B.001', measurement: { value: 20, unit: 'C', method: 'synthetic fixture' } });
+  const result = Matching.evaluate({
+    profile,
+    candidates: [{ id: 'conflicting-constraint-candidate', observations: [first, second] }],
+    options: {}
+  });
+  assert.equal(result.results[0].missionSuitability.constraints[0].status, 'not_assessable');
+  assert.match(result.results[0].missionSuitability.constraints[0].reason, /cannot be checked for consistency/);
+});
+
 test('mission profile library clearly exposes illustrative templates', () => {
   const profile = Profiles.get('mars-cold-arid-terrain-ops');
   assert.ok(profile);
