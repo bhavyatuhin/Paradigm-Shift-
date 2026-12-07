@@ -21,3 +21,9 @@ jobs:
           node-version: 20
       - name: Run deterministic scientific unit tests
         run: npm run test:science
+      - name: Set up Python for PDS product adapters
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run PDS3 converter unit tests
+        run: python -m unittest discover -s tests -p 'test_*.py'
