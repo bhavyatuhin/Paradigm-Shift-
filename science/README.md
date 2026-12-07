@@ -30,3 +30,18 @@ The terrain module now:
 - preserves the body, source dataset, coordinate frame, time support and physical scale in emitted observations.
 
 The current planetary importer still accepts only preconverted geographic ESRI ASCII grids whose elevations are already metres. It does **not** yet parse native PDS IMG/LBL products, apply PDS scaling/offsets, or support projected polar grids. Never assume a raw PDS raster is already in metres.
+
+
+## Observation support alignment
+
+The matching engine compares two observations for numerical conflict only when their declared support signatures match exactly. The signature currently requires:
+
+- the same planetary body;
+- the same latitude and longitude in the same explicitly named coordinate system;
+- identical, explicit time-period start and end values;
+- the same measurement method (case-normalized text);
+- the same native spatial resolution, with km normalized to m (degree units remain angular and are not equated with linear units).
+
+A difference in any known support field makes the observations incomparable for conflict testing. Missing required support metadata makes comparability unknown. In either case, the engine does not average the records or select one by recency, resolution or evidence-status preference: the feature is marked `incomparable_observations`, is not scored, and cannot support a hard-constraint decision.
+
+This is a conservative alignment gate, not a complete spatial-temporal harmonization system. It does not yet establish equivalent pixel footprints, perform reprojection/resampling, normalize measurement methods semantically, aggregate time series, or propagate uncertainty through such operations. Exact coordinate equality is intentionally used rather than an invented distance tolerance. A future harmonization module must make those transformations explicit and preserve their provenance.
