@@ -147,6 +147,15 @@ class MolaConverterTests(unittest.TestCase):
         self.assertEqual(manifest["countMask"]["validCells"], 1)
         self.assertEqual(ascii_grid.strip().splitlines()[-2:], ["15 -9999", "-9999 -9999"])
 
+    def test_nonzero_detached_image_record_pointer_is_rejected(self):
+        label = self.dem_label.read_text(encoding="ascii").replace(
+            '"MEGTTEST.IMG"', '("MEGTTEST.IMG", 2)'
+        )
+        self.dem_label.write_text(label, encoding="ascii")
+        with self.assertRaisesRegex(MOLA.PDS3Error, "beginning at record 1"):
+            MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image,
+                              (-1/128, 1/128, -1/128, 1/128))
+
 
 if __name__ == "__main__":
     unittest.main()
