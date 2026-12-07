@@ -1,0 +1,166 @@
+/*!
+ * terrain-nasadem.js (v0.1.0). Numerical terrain analysis from user-imported NASADEM_HGT tiles. Earth only.
+ * Pure functions, no DOM, no network, no clock (callers pass `now`). Works in a browser and in Node.
+ *
+ * VERIFIED about the product (NASA data.nasa.gov / LP DAAC pages and the Earth Engine catalogue, read 2026-11):
+ *   NASADEM Merged DEM Global 1 arc second V001 (NASADEM_HGT), DOI 10.5067/MEaSUREs/NASADEM/NASADEM_HGT.001, page https://lpdaac.usgs.gov/products/nasadem_hgtv001/
+ *   1 arc-second (30 m) 1x1 degree tiles, land between 60N and 56S; integer heights in the merged void-free files are relative to the EGM96 geoid;
+ *   derived from SRTM (acquired 11 to about 22 Feb 2000) reprocessed with ASTER GDEM, ICESat GLAS and PRISM; layers: DEM, NUM (source / interpolation flag), water mask.
+ *   .hgt = headerless 3601 x 3601 signed 16-bit big-endian rows from north to south; void = -32768 (SRTM HGT description).
+ * NOT VERIFIED: any no-login browser endpoint for the numbers (none was found), the exact .num file layout (assumed 8-bit unsigned on the same grid,
+ *   per the NUM layer description), and per-pixel vertical uncertainty (not provided; reported as unknown, never as zero).
+ * Mars (MOLA) and the Moon (LOLA) are NOT handled here: NASADEM must never be used for them (see ADAPTERS).
+ */
+(function (root, factory) { if (typeof module === "object" && module.exports) module.exports = factory(); else root.EAETerrain = factory(); }(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+  var N = 3601, VOID = -32768, A = 6378137.0, E2 = 0.00669437999014, D2R = Math.PI / 180, ARC = D2R / 3600;
+  var DATASET = { name: "NASADEM Merged DEM Global 1 arc second V001 (NASADEM_HGT)", provider: "NASA JPL / LP DAAC (MEaSUREs)", version: "V001", doi: "10.5067/MEaSUREs/NASADEM/NASADEM_HGT.001", sourceUrl: "https://lpdaac.usgs.gov/products/nasadem_hgtv001/", resolution: "1 arc-second (about 30 m)",
+    crs: "geographic latitude/longitude; horizontal WGS84 (as for SRTM HGT)", verticalDatum: "EGM96 geoid (integer heights of the merged void-free DEM)", acquisition: "SRTM, 11 to about 22 February 2000 (sources differ by a day); NASADEM reprocessing released 2020", coverage: "land between 60 N and 56 S",
+    licence: "NASA data: free for any purpose per the NASA Data and Information Policy (confirm on the product page)",
+    limitations: ["SRTM is C-band radar: heights are surface heights (canopy, buildings), not bare earth.", "30 m sampling smooths terrain; steep local slopes are underestimated.", "A single 2000 snapshot: later change is not represented.", "Void filling uses other models; the NUM layer marks them (import the .num tile to quantify).", "No per-pixel vertical uncertainty is provided, so uncertainty is unknown, not zero.", "Heights are relative to a geoid, not an ellipsoid."] };
+  var ADAPTERS = [{ body: "Earth", id: "NASADEM_HGT", status: "implemented", note: "user-imported .hgt tiles (this module)" },
+    { body: "Mars", id: "MOLA", status: "not integrated", note: "needs a MOLA elevation raster (for example a PDS or GeoTIFF mosaic) imported by the user; a loader must return the same DEMGrid shape (nx, ny, spacing, nodata, crs, provenance) with the Mars radius; no values are generated" },
+    { body: "Moon", id: "LOLA", status: "not integrated", note: "needs a LOLA elevation raster imported by the user, with the lunar radius and a polar projection where appropriate; no values are generated" }];
+
+  /* ------------------------------------------------------------ geometry */
+  function cellSizeM(latDeg) { var s = Math.sin(latDeg * D2R), w = 1 - E2 * s * s, M = A * (1 - E2) / Math.pow(w, 1.5), Nn = A / Math.sqrt(w); return { dy: M * ARC, dx: Nn * Math.cos(latDeg * D2R) * ARC }; }
+
+  /* ------------------------------------------------------------ file parsing */
+  function parseTileName(name) { var m = /([ns])(\d{2})([ew])(\d{3})/i.exec(String(name || "")); if (!m) return null; var lat = +m[2] * (m[1].toLowerCase() === "s" ? -1 : 1), lon = +m[4] * (m[3].toLowerCase() === "w" ? -1 : 1); return lat < -90 || lat > 89 || lon < -180 || lon > 179 ? null : { lat0: lat, lon0: lon }; }
+  function parseHgt(buf, name) {
+    var t = parseTileName(name); if (!t) return { ok: false, error: "The file name must contain the tile corner, for example n24w070.hgt or NASADEM_HGT_n24w070.hgt." };
+    if (!(buf instanceof ArrayBuffer)) return { ok: false, error: "Not a binary file." }; if (buf.byteLength !== N * N * 2) return { ok: false, error: "Size is " + buf.byteLength + " bytes; a NASADEM_HGT tile is " + N * N * 2 + " (3601 x 3601 x 2). 3 arc-second (1201) SRTM tiles and other grids are not NASADEM and are refused." };
+    var dv = new DataView(buf), z = new Int16Array(N * N), voids = 0; for (var i = 0; i < z.length; i++) { var v = dv.getInt16(i * 2, false); z[i] = v; if (v === VOID) voids++; }
+    return { ok: true, tile: { lat0: t.lat0, lon0: t.lon0, z: z, num: null, name: name, bytes: buf.byteLength, voids: voids } };
+  }
+  function parseNum(buf, name) { var t = parseTileName(name); if (!t) return { ok: false, error: "The .num file name must contain the tile corner." }; if (!(buf instanceof ArrayBuffer) || buf.byteLength !== N * N) return { ok: false, error: "A .num tile is expected to be " + N * N + " bytes (8-bit, 3601 x 3601); this file is " + (buf && buf.byteLength) + "." }; return { ok: true, lat0: t.lat0, lon0: t.lon0, num: new Uint8Array(buf) }; }
+
+  /* ------------------------------------------------------------ sites CSV */
+  function splitCsv(line) { var out = [], cur = "", q = false; for (var i = 0; i < line.length; i++) { var c = line[i]; if (q) { if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; } else if (c === '"') q = true; else if (c === ",") { out.push(cur); cur = ""; } else cur += c; } out.push(cur); return out.map(function (x) { return x.trim(); }); }
+  function parseSitesCsv(text) {
+    var errors = [], warnings = [], sites = [], seen = {}; text = String(text || "").replace(/^\uFEFF/, ""); var lines = text.split(/\r?\n/).filter(function (l) { return l.trim() !== ""; });
+    if (!lines.length) return { sites: sites, errors: ["The file is empty."], warnings: warnings };
+    var head = splitCsv(lines[0]).map(function (h) { return h.toLowerCase().replace(/[^a-z0-9_]/g, ""); }), col = function () { for (var k = 0; k < arguments.length; k++) { var i = head.indexOf(arguments[k]); if (i >= 0) return i; } return -1; };
+    var ci = { id: col("id", "siteid", "site", "name"), name: col("name", "sitename", "site"), lat: col("lat", "latitude"), lon: col("lon", "lng", "long", "longitude"), rad: col("radius_km", "radiuskm", "radius", "footprint_km", "footprintkm") };
+    if (ci.lat < 0 || ci.lon < 0) return { sites: sites, errors: ["Header must include latitude and longitude columns (lat/latitude and lon/lng/longitude)."], warnings: warnings };
+    for (var r = 1; r < lines.length; r++) {
+      var p = splitCsv(lines[r]), at = "Row " + (r + 1) + ": ", lat = p[ci.lat] === "" || p[ci.lat] === undefined ? NaN : Number(p[ci.lat]), lon = p[ci.lon] === "" || p[ci.lon] === undefined ? NaN : Number(p[ci.lon]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) { errors.push(at + "latitude or longitude is missing or not a number."); continue; } if (lat < -90 || lat > 90 || lon < -180 || lon > 180) { errors.push(at + "coordinates out of range (latitude -90 to 90, longitude -180 to 180)."); continue; }
+      var rad = ci.rad >= 0 && p[ci.rad] !== "" && p[ci.rad] !== undefined ? Number(p[ci.rad]) : 1; if (!Number.isFinite(rad) || rad <= 0 || rad > 25) { errors.push(at + "radius_km must be a number above 0 and at most 25."); continue; }
+      var id = (ci.id >= 0 && p[ci.id]) || "site" + r; if (seen[id]) { errors.push(at + 'duplicate site id "' + id + '".'); continue; } seen[id] = true;
+      if (lat > 60 || lat < -56) warnings.push(at + id + " lies outside the NASADEM coverage (60 N to 56 S); it can only be analysed if a tile for it is imported, which NASADEM does not provide.");
+      sites.push({ id: id, name: (ci.name >= 0 && p[ci.name]) || id, lat: lat, lon: lon, radiusKm: rad, radiusDefaulted: !(ci.rad >= 0 && p[ci.rad] !== "" && p[ci.rad] !== undefined) });
+    }
+    return { sites: sites, errors: errors, warnings: warnings };
+  }
+
+  /* ------------------------------------------------------------ sampling */
+  function makeSampler(tiles) {
+    var map = {}; tiles.forEach(function (t) { map[t.lat0 + "," + t.lon0] = t; });
+    return function (gi, gj) {   // gi: row index from the south pole in 1" steps, gj: from the antimeridian; returns {v, num} | undefined when no tile is loaded
+      var la = Math.floor(gi / 3600), lo = Math.floor(gj / 3600), opts = [[la, lo]]; if (gi % 3600 === 0) opts.push([la - 1, lo]); if (gj % 3600 === 0) opts.push([la, lo - 1]); if (gi % 3600 === 0 && gj % 3600 === 0) opts.push([la - 1, lo - 1]);
+      for (var k = 0; k < opts.length; k++) { var t = map[opts[k][0] + "," + opts[k][1]]; if (!t) continue; var r = 3600 - (gi - opts[k][0] * 3600), c = gj - opts[k][1] * 3600; if (r < 0 || r > 3600 || c < 0 || c > 3600) continue; var v = t.z[r * N + c]; return { v: v === VOID ? null : v, num: t.num ? t.num[r * N + c] : null }; }
+      return undefined;
+    };
+  }
+  function percentile(sorted, p) { if (!sorted.length) return null; var i = (sorted.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo); }
+  /* ---- generic grid analysis: NASADEM tiles and user-imported planetary ASCII grids share one implementation ---- */
+  function nasademGrid(tiles) { return { stepDeg: 1 / 3600, sampler: makeSampler(tiles), locate: function (lat, lon) { return { gi: Math.round(lat * 3600), gj: Math.round(lon * 3600) }; }, centerOf: function (gi, gj) { return { lat: gi / 3600, lon: gj / 3600 }; }, cellSize: cellSizeM, hasNum: tiles.some(function (t) { return !!t.num; }),
+    names: tiles.map(function (t) { return t.name; }), noData: function (site) { return "No imported tile covers this site. Import the NASADEM_HGT tile " + tileName(site.lat, site.lon) + "."; }, prov: function (site, opts, now) { return provenance(site, tiles, tiles.map(function (t) { return t.name; }), opts, now); } }; }
+  function analyseSite(site, tiles, opts) { return analyseGrid(site, nasademGrid(tiles), opts); }
+  function analyseGrid(site, G, opts) {
+    opts = opts || {}; var minCov = opts.minCoverage === undefined ? 0.9 : opts.minCoverage, now = opts.now || null, k = Math.max(1, Math.round(opts.stride || 1)), get = G.sampler, R = site.radiusKm * 1000, cs = G.cellSize(site.lat);
+    var res = { site: site, status: "ok", reasons: [], coverage: null, direct: null, calculated: null, provenance: null, stride: k };
+    var loc = G.locate(site.lat, site.lon), gi0 = loc.gi, gj0 = loc.gj, c0 = get(gi0, gj0);
+    if (c0 === undefined) { res.status = "no_data"; res.reasons.push(G.noData(site)); res.provenance = G.prov(site, opts, now); return res; }
+    var ry = Math.ceil(R / cs.dy) + 1, rx = Math.ceil(R / cs.dx) + 1, expected = 0, valid = 0, voids = 0, missing = 0, interp = 0, withNum = 0, zs = [], cells = [];
+    for (var i = -ry; i <= ry; i++) for (var j = -rx; j <= rx; j++) {
+      if (Math.hypot(i * cs.dy, j * cs.dx) > R) continue; expected++; var s = get(gi0 + i, gj0 + j);
+      if (s === undefined) { missing++; continue; } if (s.v === null) { voids++; continue; } valid++; zs.push(s.v); cells.push([i, j]); if (s.num !== null) { withNum++; if (s.num === 250 || s.num === 251 || s.num === 255) interp++; }
+    }
+    var slopes = [], tris = [];
+    for (var q = 0; q < cells.length; q++) {
+      var ci = cells[q][0], cj = cells[q][1], z = [], ok = true;
+      for (var di = -1; di <= 1 && ok; di++) for (var dj = -1; dj <= 1; dj++) { var t = get(gi0 + ci + di * k, gj0 + cj + dj * k); if (t === undefined || t.v === null) { ok = false; break; } z.push(t.v); }
+      if (!ok) continue; var m = G.cellSize(site.lat + ci * G.stepDeg), dx = m.dx * k, dy = m.dy * k, dzdx = ((z[2] + 2 * z[5] + z[8]) - (z[0] + 2 * z[3] + z[6])) / (8 * dx), dzdy = ((z[0] + 2 * z[1] + z[2]) - (z[6] + 2 * z[7] + z[8])) / (8 * dy);   /* z[0] is the north-west neighbour: row index grows to the north */
+      slopes.push(Math.atan(Math.hypot(dzdx, dzdy)) / D2R); var ss = 0; for (var n = 0; n < 9; n++) if (n !== 4) ss += (z[n] - z[4]) * (z[n] - z[4]); tris.push(Math.sqrt(ss));
+    }
+    var frac = expected ? valid / expected : 0, center = G.centerOf(gi0, gj0); res.coverage = { expected: expected, valid: valid, voidCells: voids, missingTileCells: missing, fraction: frac, slopeCells: slopes.length, slopeFraction: expected ? slopes.length / expected : 0, interpolatedFraction: withNum ? interp / withNum : null, minRequired: minCov };
+    res.provenance = G.prov(site, opts, now); res.provenance.slopeBaselineCells = k; res.provenance.slopeBaselineM = Math.round(k * (cs.dx + cs.dy) / 2 * 10) / 10;
+    if (c0.v === null) res.reasons.push("The sample nearest the site centre is a void (no value); no centre elevation is reported.");
+    if (frac < minCov) { res.status = "insufficient_coverage"; res.reasons.push("Only " + Math.round(frac * 100) + "% of the footprint has valid elevation (voids " + voids + ", cells outside the imported data " + missing + "); at least " + Math.round(minCov * 100) + "% is required, so no footprint metric is reported."); if (c0.v !== null) res.direct = { center_elevation_m: c0.v, center_sample: center }; return res; }
+    zs.sort(function (a, b) { return a - b; }); var mean = zs.reduce(function (s, v) { return s + v; }, 0) / zs.length, sd = zs.length > 1 ? Math.sqrt(zs.reduce(function (s, v) { return s + (v - mean) * (v - mean); }, 0) / (zs.length - 1)) : null;
+    res.direct = c0.v === null ? null : { center_elevation_m: c0.v, center_sample: center };
+    var calc = { mean_elevation_m: mean, min_elevation_m: zs[0], max_elevation_m: zs[zs.length - 1], elevation_range_m: zs[zs.length - 1] - zs[0], elevation_sd_m: sd, mean_slope_deg: null, max_slope_deg: null, slope_sd_deg: null, slope_p90_deg: null, mean_tri_m: null, tri_sd_m: null };
+    var sdOf = function (a, mu) { return a.length > 1 ? Math.sqrt(a.reduce(function (s, v) { return s + (v - mu) * (v - mu); }, 0) / (a.length - 1)) : null; };
+    if (slopes.length >= 9 && slopes.length / expected >= minCov * 0.8) { slopes.sort(function (a, b) { return a - b; }); var sm = slopes.reduce(function (s, v) { return s + v; }, 0) / slopes.length, tm = tris.reduce(function (s, v) { return s + v; }, 0) / tris.length; calc.mean_slope_deg = sm; calc.max_slope_deg = slopes[slopes.length - 1]; calc.slope_sd_deg = sdOf(slopes, sm); calc.slope_p90_deg = percentile(slopes, 0.9); calc.mean_tri_m = tm; calc.tri_sd_m = sdOf(tris, tm); }
+    else res.reasons.push("Too few cells have a complete 3 x 3 neighbourhood for slope and roughness (" + slopes.length + "); those metrics are not reported.");
+    res.calculated = calc; return res;
+  }
+  /* ---- planetary grids: user-imported ESRI ASCII grids (geographic degrees). MOLA (Mars) and LOLA (Moon) loaders are NOT shipped; this is the import interface. ---- */
+  var RADII = { Mars: 3389500, Moon: 1737400, Earth: 6371008.8 };
+  function parseAscGrid(text, meta) {
+    meta = meta || {}; var lines = String(text || "").split(/\r?\n/), h = {}, i = 0; for (; i < lines.length; i++) { var m = /^\s*([A-Za-z_]+)\s+(\S+)\s*$/.exec(lines[i]); if (!m || !/^(ncols|nrows|xllcorner|xllcenter|yllcorner|yllcenter|cellsize|nodata_value)$/i.test(m[1])) break; h[m[1].toLowerCase()] = Number(m[2]); }
+    var need = ["ncols", "nrows", "cellsize"]; for (var q = 0; q < need.length; q++) if (!Number.isFinite(h[need[q]]) || h[need[q]] <= 0) return { ok: false, error: "The header must give ncols, nrows and cellsize (ESRI ASCII grid). Missing or invalid: " + need[q] + "." };
+    var half = h.cellsize / 2, xll = Number.isFinite(h.xllcorner) ? h.xllcorner : Number.isFinite(h.xllcenter) ? h.xllcenter - half : NaN, yll = Number.isFinite(h.yllcorner) ? h.yllcorner : Number.isFinite(h.yllcenter) ? h.yllcenter - half : NaN;
+    if (!Number.isFinite(xll) || !Number.isFinite(yll)) return { ok: false, error: "The header must give xllcorner/xllcenter and yllcorner/yllcenter." }; if (h.ncols * h.nrows > 40e6) return { ok: false, error: "The grid is larger than 40 million cells." };
+    if (yll < -90.001 || yll + h.nrows * h.cellsize > 90.001 || xll < -360.001 || xll + h.ncols * h.cellsize > 360.001) return { ok: false, error: "The grid does not look like geographic degrees (latitude -90 to 90, longitude -360 to 360). Projected grids are not supported: reproject to geographic coordinates first." };
+    var nod = Number.isFinite(h.nodata_value) ? h.nodata_value : -9999, z = new Float32Array(h.ncols * h.nrows), n = 0, body = lines.slice(i).join(" ").split(/\s+/);
+    for (var t = 0; t < body.length; t++) { if (body[t] === "") continue; if (n >= z.length) return { ok: false, error: "More values than ncols x nrows." }; var v = Number(body[t]); if (!Number.isFinite(v)) return { ok: false, error: "Value " + (n + 1) + " is not a number." }; z[n++] = v; }
+    if (n !== z.length) return { ok: false, error: "Expected " + z.length + " values, found " + n + "." };
+    return { ok: true, grid: { ncols: h.ncols, nrows: h.nrows, xll: xll, yll: yll, cs: h.cellsize, nodata: nod, z: z, meta: meta } };
+  }
+  function planetGrid(g, meta) {
+    meta = meta || g.meta || {}; var R = meta.radiusM || RADII[meta.body] || null; if (!R) throw new Error("A body radius is required.");
+    var G = { stepDeg: g.cs, sampler: function (gi, gj) { if (gj < 0 || gj >= g.ncols || gi < 0 || gi >= g.nrows) return undefined; var v = g.z[(g.nrows - 1 - gi) * g.ncols + gj]; return { v: v === g.nodata ? null : v, num: null }; },
+      locate: function (lat, lon) { var L = lon; if (g.xll >= 0 && L < 0) L += 360; if (g.xll + g.ncols * g.cs <= 0 && L > 0) L -= 360; return { gi: Math.floor((lat - g.yll) / g.cs), gj: Math.floor((L - g.xll) / g.cs) }; }, centerOf: function (gi, gj) { return { lat: g.yll + (gi + 0.5) * g.cs, lon: g.xll + (gj + 0.5) * g.cs }; },
+      cellSize: function (latDeg) { return { dy: R * g.cs * D2R, dx: Math.max(1e-6, R * Math.cos(latDeg * D2R) * g.cs * D2R) }; }, hasNum: false, names: [meta.fileName || "grid"], noData: function () { return "The imported grid does not cover this site."; },
+      prov: function (site, opts, now) { return { dataset: meta.dataset || "user-imported grid (name not given)", provider: meta.provider || "not stated", version: meta.version || "not stated", doi: meta.doi || "not stated", sourceUrl: meta.sourceUrl || "not stated", spatialResolution: (g.cs * D2R * R).toFixed(0) + " m per cell (cellsize " + g.cs + " degrees, body radius " + R + " m)", crs: "geographic latitude/longitude, body radius " + R + " m (spherical)", verticalDatum: meta.verticalDatum || "not stated", acquisition: meta.acquisition || "not stated", importedOn: now, retrieval: "user-imported ESRI ASCII grid" + (meta.fileName ? " (" + meta.fileName + ")" : "") + "; nothing was fetched by this application", tilesUsed: [meta.fileName || "grid"], numLayerLoaded: false, siteCoordinates: { lat: site.lat, lon: site.lon }, footprint: "circle, radius " + site.radiusKm + " km",
+        processing: "Same method as for NASADEM, with cell size from the spherical body radius. Voids (nodata) and cells outside the grid are excluded and counted, never replaced by zero.", minCoverage: opts && opts.minCoverage, limitations: ["The grid, its origin and its processing are as stated by the user and are not verified here.", "Slope depends on the horizontal baseline: values from grids of different resolution are not directly comparable (use the slope baseline option).", "Spherical radius approximation for cell size.", "Absolute elevations are relative to a body-specific datum and must not be compared between bodies."] }; } };
+    return G;
+  }
+  function analysePlanetSite(site, grid, meta, opts) { return analyseGrid(site, planetGrid(grid, meta), opts); }
+  function tileName(lat, lon) { var la = Math.floor(lat), lo = Math.floor(lon); return (la < 0 ? "s" : "n") + String(Math.abs(la)).padStart(2, "0") + (lo < 0 ? "w" : "e") + String(Math.abs(lo)).padStart(3, "0"); }
+  function provenance(site, tiles, used, opts, now) {
+    return { dataset: DATASET.name, provider: DATASET.provider, version: DATASET.version, doi: DATASET.doi, sourceUrl: DATASET.sourceUrl, spatialResolution: DATASET.resolution, crs: DATASET.crs, verticalDatum: DATASET.verticalDatum, acquisition: DATASET.acquisition, importedOn: now,
+      retrieval: "user-imported file(s); nothing was fetched by this application", tilesUsed: used, numLayerLoaded: tiles.some(function (t) { return !!t.num; }), siteCoordinates: { lat: site.lat, lon: site.lon }, footprint: "circle, radius " + site.radiusKm + " km" + (site.radiusDefaulted ? " (default; the file gave none)" : ""),
+      processing: "Elevation: nearest 1-arc-second sample to the site centre (dataset value). Footprint metrics: statistics over valid samples whose centres lie within the footprint, on the WGS84 ellipsoid scale. Slope: Horn (1981) 3 x 3 finite differences with cell size from the ellipsoid at each row; angle from the horizontal. Voids (-32768) and cells in tiles that are not loaded are excluded and counted, never replaced by zero.",
+      minCoverage: opts && opts.minCoverage === undefined ? 0.9 : opts && opts.minCoverage, limitations: DATASET.limitations };
+  }
+
+  /* ------------------------------------------------------------ metrics -> data-core observations and targets -> mission profile */
+  var METRICS = { center_elevation_m: { feature: "elevation", unit: "m", kind: "dataset value", label: "Elevation at the site centre" }, mean_elevation_m: { feature: "elevation_mean", unit: "m", kind: "calculated", label: "Mean elevation in the footprint" }, elevation_range_m: { feature: "elevation_range", unit: "m", kind: "calculated", label: "Elevation range in the footprint" },
+    mean_slope_deg: { feature: "slope", unit: "deg", kind: "calculated", label: "Mean slope" }, slope_sd_deg: { feature: "slope_variability", unit: "deg", kind: "calculated", label: "Slope variability (standard deviation)" }, mean_tri_m: { feature: "terrain_ruggedness_index", unit: "m", kind: "calculated", label: "Terrain ruggedness index (Riley, 8 neighbours)" } };
+  function registerFeatures(Core) {
+    var def = function (d, u, lo) { return { description: d, canonicalUnit: u, units: (function () { var o = {}; o[u] = { factor: 1, offset: 0, linear: true, rule: "identity" }; return o; })(), range: [lo, Infinity], incompatibleUnits: {} }; };
+    if (!Core.FEATURE_DEFS.elevation_mean) Core.FEATURE_DEFS.elevation_mean = def("Mean elevation within a site footprint (calculated)", "m", -1000);
+    if (!Core.FEATURE_DEFS.elevation_range) Core.FEATURE_DEFS.elevation_range = def("Elevation range (max minus min) within a footprint (calculated)", "m", 0);
+    if (!Core.FEATURE_DEFS.terrain_ruggedness_index) Core.FEATURE_DEFS.terrain_ruggedness_index = def("Terrain ruggedness index (Riley et al. 1999): root of the summed squared elevation differences to the 8 neighbours, averaged over a footprint (calculated)", "m", 0);
+    if (!Core.FEATURE_DEFS.slope_variability) Core.FEATURE_DEFS.slope_variability = def("Standard deviation of slope within a footprint (calculated)", "deg", 0);
+  }
+  function observationsFor(res, now) {
+    var out = [], s = res.site, p = res.provenance; if (!p) return out;
+    var base = function (key, value, status) { var m = METRICS[key]; return { id: "NASADEM-HGT." + s.id + "." + m.feature, body: "Earth", location: { latitude: s.lat, longitude: s.lon, coordinateSystem: "geographic latitude/longitude as supplied (WGS84 assumed)" }, feature: m.feature, measurement: { value: value, unit: m.unit, method: m.kind === "calculated" ? "calculated from NASADEM_HGT samples; see processing" : "NASADEM_HGT sample nearest the site centre" },
+      spatialResolution: { value: 30, unit: "m" }, time: { start: "2000-02-11", end: "2000-02-22" }, dataStatus: status, provenance: { sourceName: p.dataset, datasetId: "NASADEM-HGT-V001", sourceUrl: p.sourceUrl, doi: p.doi, accessedAt: now || undefined },
+      processingHistory: status === "derived" ? [{ step: "import", description: "user-imported NASADEM_HGT tile(s): " + p.tilesUsed.join(", ") }, { step: "footprint", description: p.footprint }, { step: "calculate", description: p.processing }] : undefined,
+      limitations: p.limitations.slice() }; };
+    if (res.direct && res.direct.center_elevation_m !== undefined) out.push(base("center_elevation_m", res.direct.center_elevation_m, "observed"));
+    if (res.calculated) ["mean_elevation_m", "elevation_range_m", "mean_slope_deg", "slope_sd_deg", "mean_tri_m"].forEach(function (k) { if (res.calculated[k] !== null && res.calculated[k] !== undefined) out.push(base(k, res.calculated[k], "derived")); });
+    return out;
+  }
+  function buildProfile(targets) {
+    var feats = targets.map(function (t) { var m = METRICS[t.metric]; var c = { method: t.method, unit: m.unit, tolerance: { value: t.tolerance, unit: m.unit, basis: "researcher_supplied" } }; if (t.method === "target_interval") c.interval = [t.lo, t.hi]; else c.target = t.target; return { feature: m.feature, role: t.required === false ? "optional" : "required", weight: t.weight || 1, weightRationale: "weight supplied by the researcher", comparison: c, targetStatus: "researcher_supplied", targetSource: { name: "targets supplied by the user", url: null }, whyItMatters: "User-defined requirement.", caveat: "Terrain similarity is not a probability and does not show that the whole environment is reproduced." }; });
+    return { profileId: "user-terrain-targets", version: "1", status: "researcher_supplied", body: "Earth", title: "User-supplied terrain requirements", missionContext: "Targets typed in by the user.", researchQuestion: "How close is each site's measured terrain to the stated requirements?", intendedApplication: "Terrain screening only.", features: feats, hardConstraints: [], minimumEvidence: { minWeightedCoverage: 0.5, minScoredFeatures: 1, requireAllRequired: true }, missingDataPolicy: { policy: "not_scored_report_coverage", description: "A metric without data is not scored (never zero)." }, caveats: ["One terrain dataset cannot characterise a planetary analog."], references: [] };
+  }
+
+  /* ------------------------------------------------------------ export */
+  var COLS = ["site_id", "site_name", "lat", "lon", "footprint_radius_km", "status", "reasons", "center_elevation_m", "mean_elevation_m", "min_elevation_m", "max_elevation_m", "elevation_range_m", "elevation_sd_m", "mean_slope_deg", "max_slope_deg", "slope_sd_deg", "slope_p90_deg", "mean_tri_m", "tri_sd_m", "slope_baseline_m", "cells_expected", "cells_valid", "void_cells", "missing_tile_cells", "coverage_fraction", "slope_cells", "interpolated_fraction", "dataset", "version", "doi", "source_url", "spatial_resolution", "crs", "vertical_datum", "acquisition", "imported_on", "retrieval", "tiles_used", "processing", "limitations"];
+  function csvCell(x) { var s = x === null || x === undefined ? "" : String(x); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function toCSV(results) {
+    var rows = [COLS.join(",")]; results.forEach(function (r) { var d = r.direct || {}, c = r.calculated || {}, v = r.coverage || {}, p = r.provenance || {}, f = function (x, n) { return x === null || x === undefined ? "" : Number(x).toFixed(n); };
+      rows.push([r.site.id, r.site.name, r.site.lat, r.site.lon, r.site.radiusKm, r.status, r.reasons.join(" | "), f(d.center_elevation_m, 1), f(c.mean_elevation_m, 2), f(c.min_elevation_m, 1), f(c.max_elevation_m, 1), f(c.elevation_range_m, 1), f(c.elevation_sd_m, 2), f(c.mean_slope_deg, 3), f(c.max_slope_deg, 3), f(c.slope_sd_deg, 3), f(c.slope_p90_deg, 3), f(c.mean_tri_m, 3), f(c.tri_sd_m, 3), p.slopeBaselineM, v.expected, v.valid, v.voidCells, v.missingTileCells, f(v.fraction, 4), v.slopeCells, f(v.interpolatedFraction, 4), p.dataset, p.version, p.doi, p.sourceUrl, p.spatialResolution, p.crs, p.verticalDatum, p.acquisition, p.importedOn, p.retrieval, (p.tilesUsed || []).join(";"), p.processing, (p.limitations || []).join(" | ")].map(csvCell).join(",")); }); return rows.join("\r\n") + "\r\n";
+  }
+  function toJSON(results, extra) { return JSON.stringify({ format: "eae-terrain/1", note: "Terrain metrics from user-imported NASADEM_HGT tiles. Metrics labelled dataset_value come straight from the dataset; calculated metrics are computed by this application with the stated method. Null means no value, never zero.", dataset: DATASET, extra: extra || null, sites: results.map(function (r) { return { site: r.site, status: r.status, reasons: r.reasons, coverage: r.coverage, dataset_value: r.direct, calculated: r.calculated, provenance: r.provenance }; }) }, null, 1); }
+  function csvTemplate() { return "id,name,lat,lon,radius_km\r\n"; }
+  return { RADII: RADII, parseAscGrid: parseAscGrid, planetGrid: planetGrid, analysePlanetSite: analysePlanetSite, analyseGrid: analyseGrid, N: N, VOID: VOID, DATASET: DATASET, ADAPTERS: ADAPTERS, METRICS: METRICS, cellSizeM: cellSizeM, parseTileName: parseTileName, parseHgt: parseHgt, parseNum: parseNum, parseSitesCsv: parseSitesCsv, analyseSite: analyseSite, tileName: tileName, registerFeatures: registerFeatures, observationsFor: observationsFor, buildProfile: buildProfile, toCSV: toCSV, toJSON: toJSON, csvTemplate: csvTemplate, _sampler: makeSampler };
+}));
