@@ -36,26 +36,26 @@ jobs:
       - name: Convert observed-bin MOLA crop near Olympus Mons
         run: |
           python tools/mola_megdr_to_ascii.py \
-          --dem-label .data/mola/megt44n180hb.lbl \
-          --dem-image .data/mola/megt44n180hb.img \
-          --count-label .data/mola/megc44n180hb.lbl \
-          --count-image .data/mola/megc44n180hb.img \
-          --bounds 17.5 19.5 225 227.5 \
-          --min-count 1 \
-          --output artifacts/mola-olympus-region.asc
+            --dem-label .data/mola/megt44n180hb.lbl \
+            --dem-image .data/mola/megt44n180hb.img \
+            --count-label .data/mola/megc44n180hb.lbl \
+            --count-image .data/mola/megc44n180hb.img \
+            --bounds 17.5 19.5 225 227.5 \
+            --min-count 1 \
+            --output artifacts/mola-olympus-region.asc
 
       - name: Independently verify every exported grid cell against source binaries
         run: |
           python tools/verify_mola_crop.py \
-          --dem-label .data/mola/megt44n180hb.lbl
-          --dem-image .data/mola/megt44n180hb.img
-          --count-label .data/mola/megc44n180hb.lbl
-          --count-image .data/mola/megc44n180hb.img
-          --grid artifacts/mola-olympus-region.asc \
-          --manifest artifacts/mola-olympus-region.json \
-          --bounds 17.5 19.5 225 227.5
-          --min-count 1
-          --output artifacts/mola-olympus-verification.json
+            --dem-label .data/mola/megt44n180hb.lbl \
+            --dem-image .data/mola/megt44n180hb.img \
+            --count-label .data/mola/megc44n180hb.lbl \
+            --count-image .data/mola/megc44n180hb.img \
+            --grid artifacts/mola-olympus-region.asc \
+            --manifest artifacts/mola-olympus-region.json \
+            --bounds 17.5 19.5 225 227.5 \
+            --min-count 1 \
+            --output artifacts/mola-olympus-verification.json
 
       - name: Upload real-data crop, provenance manifest and verification report
         uses: actions/upload-artifact@v4
