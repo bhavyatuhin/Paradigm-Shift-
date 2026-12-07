@@ -112,7 +112,13 @@
   }
   function planetGrid(g, meta) {
     meta = meta || g.meta || {}; var R = meta.radiusM || RADII[meta.body] || null; if (!R) throw new Error("A body radius is required.");
-    var G = { stepDeg: g.cs, sampler: function (gi, gj) { if (gj < 0 || gj >= g.ncols || gi < 0 || gi >= g.nrows) return undefined; var v = g.z[(g.nrows - 1 - gi) * g.ncols + gj]; return { v: v === g.nodata ? null : v, num: null }; },
+    var periodicLongitude = Math.abs(g.ncols * g.cs - 360) < 1e-7;
+    var G = { stepDeg: g.cs, sampler: function (gi, gj) {
+      if (gi < 0 || gi >= g.nrows) return undefined;
+      if (periodicLongitude) gj = ((gj % g.ncols) + g.ncols) % g.ncols;
+      if (gj < 0 || gj >= g.ncols) return undefined;
+      var v = g.z[(g.nrows - 1 - gi) * g.ncols + gj]; return { v: v === g.nodata ? null : v, num: null };
+    },
       locate: function (lat, lon) { var L = lon; if (g.xll >= 0 && L < 0) L += 360; if (g.xll + g.ncols * g.cs <= 0 && L > 0) L -= 360; return { gi: Math.floor((lat - g.yll) / g.cs), gj: Math.floor((L - g.xll) / g.cs) }; }, centerOf: function (gi, gj) { return { lat: g.yll + (gi + 0.5) * g.cs, lon: g.xll + (gj + 0.5) * g.cs }; },
       cellSize: function (latDeg) { return { dy: R * g.cs * D2R, dx: Math.max(1e-6, R * Math.cos(latDeg * D2R) * g.cs * D2R) }; }, hasNum: false, names: [meta.fileName || "grid"], noData: function () { return "The imported grid does not cover this site."; },
       prov: function (site, opts, now) { return { dataset: meta.dataset || "user-imported grid (name not given)", provider: meta.provider || "not stated", version: meta.version || "not stated", doi: meta.doi || "not stated", sourceUrl: meta.sourceUrl || "not stated", spatialResolution: (g.cs * D2R * R).toFixed(0) + " m per cell (cellsize " + g.cs + " degrees, body radius " + R + " m)", crs: "geographic latitude/longitude, body radius " + R + " m (spherical)", verticalDatum: meta.verticalDatum || "not stated", acquisition: meta.acquisition || "not stated", importedOn: now, retrieval: "user-imported ESRI ASCII grid" + (meta.fileName ? " (" + meta.fileName + ")" : "") + "; nothing was fetched by this application", tilesUsed: [meta.fileName || "grid"], numLayerLoaded: false, siteCoordinates: { lat: site.lat, lon: site.lon }, footprint: "circle, radius " + site.radiusKm + " km",
