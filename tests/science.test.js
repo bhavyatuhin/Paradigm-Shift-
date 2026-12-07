@@ -175,8 +175,8 @@ test('hard constraints use the full measurement uncertainty interval', () => {
     'interval [0, 4] is fully within the upper limit');
   assert.equal(run(8, 1).status, 'violated',
     'interval [6, 10] is fully beyond the upper limit');
-  assert.equal(run(2, null).status, 'satisfied',
-    'without reported uncertainty, the point estimate is assessed but uncertainty is explicitly unknown');
+  assert.equal(run(2, null).status, 'not_assessable',
+    'unknown uncertainty is never treated as zero for a hard-constraint decision');
 });
 
 test('hard constraints do not treat synthetic flags as real evidence', () => {
