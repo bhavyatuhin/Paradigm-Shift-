@@ -18,7 +18,11 @@ Every result must answer:
 - Which variables were unavailable, excluded, or incomparable?
 - How sensitive is the ranking to resolution, uncertainty, and researcher-selected weights?
 
-## 2. Baseline audit — confirmed from the current repository
+## 2. Baseline audit — see the detailed source review
+
+The detailed source-by-source review is maintained in [`SCIENTIFIC_AUDIT.md`](./SCIENTIFIC_AUDIT.md). It corrects and expands the initial README-only assessment: the monolithic application already embeds substantial pure scientific modules and real-data workflows. The audit identifies which capabilities exist, which remain unverified, and the concrete high-priority defects that must be repaired before scientific claims are made.
+
+## 2A. Baseline repository facts — confirmed from the current repository
 
 The current repository contains only four root entries: `.nojekyll`, `README.md`, `SHA256SUMS.txt`, and a 2.19 MB `index.html`. The README references `docs/DEVELOPMENT_HANDOFF.md` and `tests/`, but those paths are **not present in the current Git tree**. The checksum manifest still lists those missing historical files, so it is stale and must not be treated as proof that the files exist.
 
