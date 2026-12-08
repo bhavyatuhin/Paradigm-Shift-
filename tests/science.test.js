@@ -294,6 +294,52 @@ test('matching engine only tests conflicts for observations with identical decla
   assert.match(result.results[0].features[0].reason, /lack the metadata/);
 });
 
+test('matching engine refuses to select a consistent replicate without an aggregation model', () => {
+  const profile = makeProfile();
+  const first = makeObservation({
+    id: 'TEST.REPLICATE.A.001',
+    measurement: { value: 10, unit: 'C', method: 'synthetic unit-test fixture; 2 m air temperature' },
+    uncertainty: { value: 1, type: 'standard_uncertainty', unit: 'C' }
+  });
+  const second = makeObservation({
+    id: 'TEST.REPLICATE.B.001',
+    measurement: { value: 10.2, unit: 'C', method: 'synthetic unit-test fixture; 2 m air temperature' },
+    uncertainty: { value: 1, type: 'standard_uncertainty', unit: 'C' }
+  });
+  const result = Matching.evaluate({
+    profile,
+    candidates: [{ id: 'consistent-replicates', observations: [first, second] }],
+    options: {}
+  });
+  const feature = result.results[0].features[0];
+  assert.equal(feature.state, 'incomparable_observations');
+  assert.equal(feature.observation, undefined, 'the engine must not expose a preferred record as the chosen value');
+  assert.deepEqual(feature.observationIds, ['TEST.REPLICATE.A.001', 'TEST.REPLICATE.B.001']);
+  assert.match(feature.reason, /no aggregation model or covariance information/);
+  assert.equal(result.results[0].similarity.value, null);
+});
+
+test('hard constraints do not use one arbitrarily selected consistent replicate', () => {
+  const profile = makeProfile();
+  profile.hardConstraints = [{
+    id: 'maximum-temperature', feature: 'temperature_mean', op: '<=',
+    value: 20, unit: 'C', status: 'researcher_supplied',
+    rationale: 'Synthetic test boundary only.'
+  }];
+  const observations = [10, 10.2].map((value, index) => makeObservation({
+    id: 'TEST.REPLICATE.CONSTRAINT.' + index,
+    measurement: { value, unit: 'C', method: 'synthetic unit-test fixture; 2 m air temperature' },
+    uncertainty: { value: 1, type: 'standard_uncertainty', unit: 'C' }
+  }));
+  const result = Matching.evaluate({
+    profile,
+    candidates: [{ id: 'replicate-constraint', observations }],
+    options: {}
+  });
+  assert.equal(result.results[0].missionSuitability.constraints[0].status, 'not_assessable');
+  assert.match(result.results[0].missionSuitability.constraints[0].reason, /no declared aggregation model/);
+});
+
 test('report exports are deterministic for identical analysis input', () => {
   const analysis = Matching.evaluate({
     profile: makeProfile(),
