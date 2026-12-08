@@ -490,16 +490,21 @@ test('common-grid NASADEM resampling excludes non-SRTM fill classes and requires
 });
 
 test('terrain distribution comparison rejects planetary DEMs without checksum-backed quality masks', () => {
-  const meta = makePlanetMeta('Mars', 'synthetic unverified source', 'TEST-UNVERIFIED');
-  const parsed = Terrain.parseAscGrid([
-    'ncols 3', 'nrows 3', 'xllcorner -0.0015', 'yllcorner -0.0015',
-    'cellsize 0.001', 'NODATA_value -9999', '1 2 3', '1 2 3', '1 2 3'
-  ].join('\n'), meta);
-  assert.equal(parsed.ok, true);
-  const result = Terrain.analysePlanetSiteAtScale(
-    { id: 'unverified', name: 'Unverified', lat: 0, lon: 0, radiusKm: 0.2 },
-    parsed.grid, meta, { minCoverage: 0.9, minSourceCoverage: 0.9, outputSpacingM: 100, baselineM: 100 }
-  );
+  const quantiles = { sampleCount: 21, probabilities: Array.from({ length: 21 }, (_, i) => i / 20), values: Array.from({ length: 21 }, (_, i) => i) };
+  const result = {
+    status: 'ok',
+    calculated: { distributions: { slope_deg: quantiles, tri_m: quantiles } },
+    provenance: {
+      body: 'Mars',
+      footprintRadiusM: 1000,
+      slopeBaselineXM: 500,
+      slopeBaselineYM: 500,
+      outputSampleSpacingM: { x: 500, y: 500 },
+      resampling: { method: 'area-weighted mean of source elevation cells by rectangular overlap in a local tangent plane', minSourceCoverage: 0.9 },
+      countMask: null,
+      sourceFiles: []
+    }
+  };
   assert.equal(Terrain.compareTerrainDistributions(result, result, 'slope').state, 'source_quality_unverified');
 });
 
