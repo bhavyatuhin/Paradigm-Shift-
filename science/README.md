@@ -75,3 +75,12 @@ The resampled output does not report the aggregated centre cell as a raw dataset
 NASA POWER meteorology uses a 0.5° latitude × 0.625° longitude grid, not a single isotropic 0.625° cell. Observation metadata now preserves both angular axis increments. Multi-year sample standard deviation is retained as between-year temporal variability in quality metadata; it is not misrepresented as measurement uncertainty or standard error of a mean. The real-data workspace defaults to the explicit 2015–2024 monthly product. Climate features require explicit time-period start and end dates; a climatology with an unknown averaging period cannot be scored.
 
 The former real-data Mars climate benchmark was removed. The project did not contain a matched, traceable Mars climate target, and Earth 2 m air temperature / precipitation are not automatically comparable with Mars surface climate. Earth climate retrieval is context only until a scientifically matched Mars product is integrated.
+
+
+## Source-quality masks and reproducible inputs
+
+Common-scale Earth terrain comparison requires a paired NASADEM HGT and NUM tile for every imported tile, with SHA-256 recorded at upload. Only NUM classes 1–23 (SRTM-source cells) contribute elevation to the common grid. Water class 0, PRISM/GDEM/NED/other fill classes, interpolation 250, quad-edge averaging 251, ERROR 255, and cells without a NUM class are excluded. The full contributing class histogram is retained. This is intentionally conservative: it may make some sites unassessable rather than silently mixing different DEM sources.
+
+Planetary terrain comparison requires a manifest with a positive MEGC/quality count-mask valid fraction, minimum observations per bin, and checksums for all source files. A planetary grid without this manifest can still be inspected, but it cannot pass the cross-world distribution-comparison gate.
+
+The NASADEM HGT product's merged integer elevations use the EGM96 geoid; the SRTM-only floating-point product uses the WGS84 ellipsoid. The cross-world distribution comparison therefore excludes absolute elevation and compares only scale-matched slope and TRI, while retaining each product's vertical datum in provenance. The NASADEM NUM source-class definitions are documented in the official user guide.
