@@ -161,11 +161,15 @@
         !method || typeof method !== 'string') return null;
     var resolution = res.value;
     if (res.unit === 'km') resolution *= 1000;
+    var axes = res.axisValues ? (res.unit === 'deg'
+      ? { latitude: res.axisValues.latitude, longitude: res.axisValues.longitude, unit: 'deg' }
+      : { x: res.axisValues.x * (res.unit === 'km' ? 1000 : 1), y: res.axisValues.y * (res.unit === 'km' ? 1000 : 1), unit: 'm' })
+      : { x: r6(resolution), y: r6(resolution), unit: res.unit === 'deg' ? 'deg' : 'm' };
     return stable({
       body: o.body,
       location: { latitude: loc.latitude, longitude: loc.longitude, coordinateSystem: loc.coordinateSystem },
       time: { start: time.start, end: time.end },
-      spatialResolution: { value: r6(resolution), unit: res.unit === 'deg' ? 'deg' : 'm' },
+      spatialResolution: axes,
       method: method.trim().toLowerCase()
     });
   }
@@ -312,6 +316,16 @@
         return;
       }
       if (cf.conflict === 'consistency_unknown') rec.flags.push('multiple_observations_consistency_unknown');
+      if (f.requiresTimePeriod && !(chosen.time && chosen.time.start && chosen.time.end)) {
+        rec.state = 'time_support_unknown';
+        rec.reason = 'This feature requires an explicit start and end date. A climatology or period-unknown value cannot be treated as a comparable time-period measurement.';
+        rec.flags.push('required_time_period_unknown');
+        delete rec.observation;
+        features.push(rec);
+        return;
+      }
+      if (!chosen.provenance || !chosen.provenance.datasetId) rec.flags.push('dataset_identity_unknown');
+      if (!chosen.provenance || !(chosen.provenance.sourceUrl || chosen.provenance.doi)) rec.flags.push('source_reference_unknown');
       if (Temp && f.maxAgeDays && opts.now) { var sc = Temp.staleCheck(chosen, { now: opts.now, maxAgeDays: f.maxAgeDays }); rec.age = sc; if (sc.status === 'stale') { rec.state = 'stale'; rec.reason = 'Observation is ' + Math.round(sc.ageDays) + ' days old (limit ' + f.maxAgeDays + ').'; features.push(rec); return; } if (sc.status === 'unknown_date') rec.flags.push('observation_time_unknown'); }
       else if (!(chosen.time && (chosen.time.start || chosen.time.end || chosen.time.acquired))) rec.flags.push('observation_time_unknown');
       var nonEv = NON_EVIDENCE.indexOf(chosen.dataStatus) !== -1 || chosen.synthetic === true;
@@ -361,7 +375,12 @@
         return !f || f.targetStatus !== 'verified' || !f.comparison ||
           !f.comparison.tolerance || f.comparison.tolerance.basis !== 'verified';
       });
-      status = (syntheticUsed || untrustedTarget || unverifiedProfile || unverifiedTolerance) ? 'preliminary' : 'ranked';
+      var incompleteEvidenceQuality = features.some(function (r) {
+        if (r.state !== 'scored') return false;
+        return r.flags.length > 0 || !r.observation || REAL_STATUSES.indexOf(r.observation.dataStatus) === -1 ||
+          !r.observation.datasetId || !r.observation.sourceUrl;
+      });
+      status = (syntheticUsed || untrustedTarget || unverifiedProfile || unverifiedTolerance || incompleteEvidenceQuality) ? 'preliminary' : 'ranked';
       if (allIntervals && scoredCount) simInt = { low: r6(sumLow / wScored), high: r6(sumHigh / wScored), k: opts.intervalK, basis: 'weighted mean of per-feature closeness intervals; sensitivity to stated measurement uncertainty only. NOT a probability.' };
     }
 
