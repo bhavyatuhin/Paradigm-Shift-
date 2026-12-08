@@ -352,7 +352,18 @@
     var status, sim = null, simInt = null;
     if (violated.length) status = 'excluded';
     else if (insufficient.length) status = 'insufficient_evidence';
-    else { sim = r6(sumWS / wScored); status = (syntheticUsed || untrustedTarget || profile.status === 'illustrative_template') ? 'preliminary' : 'ranked'; if (allIntervals && scoredCount) simInt = { low: r6(sumLow / wScored), high: r6(sumHigh / wScored), k: opts.intervalK, basis: 'weighted mean of per-feature closeness intervals; sensitivity to stated measurement uncertainty only. NOT a probability.' }; }
+    else {
+      sim = r6(sumWS / wScored);
+      var unverifiedProfile = profile.status !== 'verified';
+      var unverifiedTolerance = features.some(function (r) {
+        if (r.state !== 'scored') return false;
+        var f = profile.features.filter(function (x) { return x.feature === r.feature; })[0];
+        return !f || f.targetStatus !== 'verified' || !f.comparison ||
+          !f.comparison.tolerance || f.comparison.tolerance.basis !== 'verified';
+      });
+      status = (syntheticUsed || untrustedTarget || unverifiedProfile || unverifiedTolerance) ? 'preliminary' : 'ranked';
+      if (allIntervals && scoredCount) simInt = { low: r6(sumLow / wScored), high: r6(sumHigh / wScored), k: opts.intervalK, basis: 'weighted mean of per-feature closeness intervals; sensitivity to stated measurement uncertainty only. NOT a probability.' };
+    }
 
     /* data quality: categorical, with its rule */
     var sc = features.filter(function (r) { return r.state === 'scored'; });
@@ -409,14 +420,16 @@
     if (!pv.valid) return { ok: false, engine: { name: 'analog-matching-engine', version: VERSION, resultSchema: RESULT_SCHEMA }, errors: pv.errors, warnings: pv.warnings, results: [], ranking: [] };
     var cands = (input.candidates || []).slice().sort(function (a, b) { return cmp(String(a.id), String(b.id)); });
     var results = cands.map(function (c) { return evaluateCandidate(profile, c, opts); });
-    var rankable = results.filter(function (r) { return r.status === 'ranked' || r.status === 'preliminary'; }).sort(function (a, b) { return (b.similarity.value - a.similarity.value) || cmp(a.candidateId, b.candidateId); });
+    var rankable = results.filter(function (r) { return r.status === 'ranked'; }).sort(function (a, b) { return (b.similarity.value - a.similarity.value) || cmp(a.candidateId, b.candidateId); });
+    var scenarioRankable = results.filter(function (r) { return r.status === 'preliminary'; }).sort(function (a, b) { return (b.similarity.value - a.similarity.value) || cmp(a.candidateId, b.candidateId); });
     var ranking = rankable.map(function (r, i) { r.rank = i + 1; return { rank: i + 1, candidateId: r.candidateId, name: r.name, similarity: r.similarity.value, status: r.status }; });
+    var scenarioRanking = scenarioRankable.map(function (r, i) { r.scenarioRank = i + 1; return { rank: i + 1, candidateId: r.candidateId, name: r.name, similarity: r.similarity.value, status: r.status, note: 'Scenario ordering only; profile targets and/or tolerances are not fully verified.' }; });
     var config = { profileId: profile.profileId, profileVersion: profile.version, weights: profile.features.filter(function (f) { return f.role !== 'informational'; }).map(function (f) { return { feature: f.feature, weight: f.weight, rationale: f.weightRationale || null }; }), minimumEvidence: profile.minimumEvidence, options: opts };
     var counts = {}; results.forEach(function (r) { counts[r.status] = (counts[r.status] || 0) + 1; });
     return { ok: true, engine: { name: 'analog-matching-engine', version: VERSION, resultSchema: RESULT_SCHEMA, dataCoreVersion: Core.VERSION },
       profile: { id: profile.profileId, version: profile.version, status: profile.status, title: profile.title, body: profile.body, researchQuestion: profile.researchQuestion || null, validation: { warnings: pv.warnings } },
       configuration: config, inputFingerprint: fingerprint({ profile: profile, options: opts, candidates: cands.map(function (c) { return { id: c.id, observations: c.observations }; }) }),
-      results: results, ranking: ranking, summary: { candidates: results.length, counts: counts, ranked: ranking.length },
+      results: results, ranking: ranking, scenarioRanking: scenarioRanking, summary: { candidates: results.length, counts: counts, ranked: ranking.length, scenarioRanked: scenarioRanking.length },
       notes: ['Scores are closeness values under the stated profile; they are not probabilities and not validated.', 'Missing, invalid, conflicting, stale and non-evidence features are never scored as zero.'].concat(pv.warnings.map(function (w) { return w.message; })) };
   }
 
