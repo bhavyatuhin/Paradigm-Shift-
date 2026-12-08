@@ -459,7 +459,7 @@ test('report exports are deterministic for identical analysis input', () => {
 
 test('terrain distributions compare only after physical support and footprint alignment', () => {
   function plane(multiplier) {
-    const n = 151, cell = 0.0001, half = n * cell / 2;
+    const n = 151, cell = 0.0002, half = n * cell / 2;
     const rows = [];
     for (let row = 0; row < n; row++) {
       const values = [];
@@ -485,6 +485,7 @@ test('terrain distributions compare only after physical support and footprint al
   assert.equal(b.status, 'ok', JSON.stringify(b.reasons));
   assert.equal(a.provenance.outputSampleSpacingM.x, 100);
   assert.equal(a.provenance.resampling.outputSpacingM, 100);
+  assert.ok(a.coverage.meanSourceCellCoverage >= 0.9);
   assert.equal(a.direct, null, 'resampled centre values must not be labelled as raw dataset values');
   assert.equal(a.calculated.distributions.slope_deg.values.length, 21);
   const compared = Terrain.compareTerrainDistributions(a, b, 'slope');
