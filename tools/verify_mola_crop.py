@@ -47,9 +47,13 @@ def verify(args: argparse.Namespace) -> dict:
     for key in ("DATA_SET_ID", "PRODUCT_VERSION_ID", "TARGET_NAME"):
         if g.get(key) != count_global.get(key):
             raise AssertionError(f"MEGT and MEGC labels disagree on {key}.")
-    for key in ("LINES", "LINE_SAMPLES", "SAMPLE_BITS", "SAMPLE_TYPE"):
+    for key in ("LINES", "LINE_SAMPLES"):
         if image.get(key) != count_image_meta.get(key):
-            raise AssertionError(f"MEGT and MEGC image labels disagree on {key}.")
+            raise AssertionError(f"MEGT and MEGC image geometry disagrees on {key}.")
+    if int(number(image.get("SAMPLE_BITS"), "MEGT SAMPLE_BITS")) != 16 or str(image.get("SAMPLE_TYPE", "")).strip().upper() != "MSB_INTEGER":
+        raise AssertionError("MEGT must be 16-bit MSB_INTEGER elevation.")
+    if int(number(count_image_meta.get("SAMPLE_BITS"), "MEGC SAMPLE_BITS")) != 8 or str(count_image_meta.get("SAMPLE_TYPE", "")).strip().upper() != "UNSIGNED_INTEGER":
+        raise AssertionError("MEGC must be 8-bit unsigned observation counts.")
     for key in ("MAP_PROJECTION_TYPE", "MAP_RESOLUTION", "CENTER_LATITUDE", "CENTER_LONGITUDE",
                 "LINE_PROJECTION_OFFSET", "SAMPLE_PROJECTION_OFFSET", "COORDINATE_SYSTEM_NAME",
                 "POSITIVE_LONGITUDE_DIRECTION", "A_AXIS_RADIUS", "B_AXIS_RADIUS", "C_AXIS_RADIUS"):
