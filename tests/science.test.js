@@ -123,7 +123,35 @@ test('matching engine scores a valid derived observation reproducibly', () => {
   assert.equal(result.results.length, 1);
   assert.equal(result.results[0].features[0].state, 'scored', JSON.stringify(result.results[0], null, 2));
   assert.equal(result.results[0].similarity.value, 1);
-  assert.equal(result.ranking[0].candidateId, 'candidate-a');
+  assert.equal(result.ranking.length, 0, 'researcher-supplied profile is not a verified scientific ranking');
+  assert.equal(result.scenarioRanking[0].candidateId, 'candidate-a');
+});
+
+test('matching engine separates verified rankings from preliminary scenario orderings', () => {
+  const profile = makeProfile();
+  const observation = makeObservation({
+    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'C' }
+  });
+  const scenario = Matching.evaluate({
+    profile,
+    candidates: [{ id: 'scenario-only', observations: [observation] }],
+    options: {}
+  });
+  assert.equal(scenario.results[0].status, 'preliminary');
+  assert.equal(scenario.ranking.length, 0);
+  assert.equal(scenario.scenarioRanking.length, 1);
+
+  profile.status = 'verified';
+  profile.features[0].targetStatus = 'verified';
+  profile.features[0].comparison.tolerance.basis = 'verified';
+  const verified = Matching.evaluate({
+    profile,
+    candidates: [{ id: 'verified-profile', observations: [observation] }],
+    options: {}
+  });
+  assert.equal(verified.results[0].status, 'ranked');
+  assert.equal(verified.ranking.length, 1);
+  assert.equal(verified.scenarioRanking.length, 0);
 });
 
 test('matching engine does not rank missing evidence', () => {
