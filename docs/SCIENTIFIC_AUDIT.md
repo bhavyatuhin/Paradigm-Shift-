@@ -276,3 +276,15 @@ The application has **not** yet been promoted to `main` or deployed from this br
 - **Terrain distributions:** terrain analyses now retain 21-quantile summaries for elevation, slope and Riley-style ruggedness. A new distribution-distance function computes an empirical Wasserstein-1 distance for slope/ruggedness only when physical footprint, derivative baselines and output sampling match. It returns physical distance, not a similarity probability.
 
 These changes do **not** close the major terrain gap: output samples remain on each raster's native spacing. A common-scale resampling/aggregation method with anti-aliasing and explicit uncertainty/quality propagation is still required before NASADEM and MOLA/LOLA distributions can be compared. Nor do they supply verified planetary targets or global candidate data.
+
+
+## 10. Cross-scale terrain and climate audit findings / repairs
+
+- The NASA POWER source metadata previously represented its meteorological grid with one scalar 0.625° resolution. It now records the anisotropic 0.5° latitude × 0.625° longitude increments; the observation schema validates and includes both axes in support identity.
+- Between-year standard deviations from 2015–2024 annual summaries are now stored as temporal variability, not measurement uncertainty. This avoids treating annual climate variability as a standard error under an unverified independence assumption.
+- Climate features require explicit time-period start and end dates. The default NASA POWER source is now the 2015–2024 monthly product; a climatology whose averaging period is not explicit is not scored.
+- The unsupported Mars climate profile (Earth 2 m air temperature versus Mars surface/near-surface average, plus an illustrative precipitation target) was removed from the real-data provider. The real-data benchmark and shortlist no longer issue a cross-world climate ranking without a matched Mars dataset.
+- Terrain distributions now have a common-scale route: area-weighted source DEM elevation aggregation onto a local metric output grid before calculating slope and Riley TRI. Upsampling is refused; a source-cell coverage threshold is required; near-polar use is rejected; provenance records source spacing and aggregation.
+- Real-data discovery now compares imported planetary reference terrain against candidate NASADEM terrain using slope/TRI Wasserstein-1 distances when footprint, output spacing, derivative baseline and resampling policy match. These are physical distances, not a combined analog rank.
+
+**Remaining high-priority limitations:** the common-grid terrain route still needs live MOLA/LOLA + NASADEM end-to-end verification on real tiles, including mask/void behaviour and actual achieved grid support. The local tangent-plane resampler is not a polar solution. LOLA polar stereographic products remain unsupported. No verified Mars climate target product or global geologic/mineralogical/atmospheric analog dataset is integrated. A scientifically validated overall planetary analog rank is therefore still unavailable.
