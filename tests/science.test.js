@@ -459,15 +459,15 @@ test('report exports are deterministic for identical analysis input', () => {
 
 test('terrain distributions compare only after physical support and footprint alignment', () => {
   function plane(multiplier) {
-    const n = 51, cell = 0.0001, half = n * cell / 2;
+    const n = 151, cell = 0.0001, half = n * cell / 2;
     const rows = [];
     for (let row = 0; row < n; row++) {
       const values = [];
-      for (let col = 0; col < n; col++) values.push(String(multiplier * (col - 25) * 2));
+      for (let col = 0; col < n; col++) values.push(String(multiplier * (col - 75) * 2));
       rows.push(values.join(' '));
     }
     const ascii = [
-      'ncols 51', 'nrows 51',
+      'ncols 151', 'nrows 151',
       'xllcorner ' + (-half), 'yllcorner ' + (-half),
       'cellsize ' + cell, 'NODATA_value -9999', ...rows
     ].join('\n');
@@ -478,21 +478,27 @@ test('terrain distributions compare only after physical support and footprint al
   const aGrid = plane(1), bGrid = plane(2);
   assert.equal(aGrid.ok, true, aGrid.error);
   assert.equal(bGrid.ok, true, bGrid.error);
-  const a = Terrain.analysePlanetSite(site, aGrid.grid, meta, { minCoverage: 0.9, baselineM: 100 });
-  const b = Terrain.analysePlanetSite(site, bGrid.grid, meta, { minCoverage: 0.9, baselineM: 100 });
-  assert.equal(a.status, 'ok');
-  assert.equal(b.status, 'ok');
+  const opts = { minCoverage: 0.9, minSourceCoverage: 0.9, outputSpacingM: 100, baselineM: 100 };
+  const a = Terrain.analysePlanetSiteAtScale(site, aGrid.grid, meta, opts);
+  const b = Terrain.analysePlanetSiteAtScale(site, bGrid.grid, meta, opts);
+  assert.equal(a.status, 'ok', JSON.stringify(a.reasons));
+  assert.equal(b.status, 'ok', JSON.stringify(b.reasons));
+  assert.equal(a.provenance.outputSampleSpacingM.x, 100);
+  assert.equal(a.provenance.resampling.outputSpacingM, 100);
+  assert.equal(a.direct, null, 'resampled centre values must not be labelled as raw dataset values');
   assert.equal(a.calculated.distributions.slope_deg.values.length, 21);
   const compared = Terrain.compareTerrainDistributions(a, b, 'slope');
   assert.equal(compared.ok, true, JSON.stringify(compared));
   assert.ok(compared.wasserstein1 > 0);
   assert.equal(compared.unit, 'deg');
-  const otherFootprint = Terrain.analysePlanetSite(
-    { ...site, radiusKm: 0.3 }, bGrid.grid, meta, { minCoverage: 0.9, baselineM: 100 }
+  const otherFootprint = Terrain.analysePlanetSiteAtScale(
+    { ...site, radiusKm: 0.3 }, bGrid.grid, meta, opts
   );
   assert.equal(Terrain.compareTerrainDistributions(a, otherFootprint, 'slope').state, 'incompatible_footprint');
-  const otherScale = Terrain.analysePlanetSite(site, bGrid.grid, meta, { minCoverage: 0.9, baselineM: 200 });
+  const otherScale = Terrain.analysePlanetSiteAtScale(site, bGrid.grid, meta, { ...opts, baselineM: 200 });
   assert.equal(Terrain.compareTerrainDistributions(a, otherScale, 'slope').state, 'incompatible_spatial_support');
+  const tooFine = Terrain.analysePlanetSiteAtScale(site, bGrid.grid, meta, { ...opts, outputSpacingM: 1 });
+  assert.equal(tooFine.status, 'incompatible_resolution');
 });
 
 test('terrain parser accepts a valid geographic ASCII grid and preserves dimensions', () => {
