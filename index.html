@@ -3514,8 +3514,13 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
       h("div", { class: "tnf" }, metaFile, body, ds, datasetId, version, url, coord, latType, lonDir, datum, radius, unit), gin);
     D.grids.forEach((g, gi) => { const la_ = h("input", { type: "number", step: "any", placeholder: "site lat", id: "dsrla" + gi, "aria-label": "Reference lat" }), lo_ = h("input", { type: "number", step: "any", placeholder: "site lon", id: "dsrlo" + gi, "aria-label": "Reference lon" }), rr = h("input", { type: "number", step: "any", value: "5", id: "dsrrad" + gi, "aria-label": "Reference radius km" }), b = h("button", { class: "btn g", type: "button", id: "dsrgo" + gi, text: "Compute reference metrics" }); b.onclick = () => refMetrics(gi, +la_.value, +lo_.value, +rr.value || 5);
       w.append(h("p", { class: "def", text: `${g.meta.body}: ${g.meta.fileName}, ${g.grid.ncols} x ${g.grid.nrows} cells of ${g.grid.cs}° (about ${(g.grid.cs * Math.PI / 180 * g.meta.radiusM).toFixed(0)} m). Dataset as stated by you: ${g.meta.dataset || "not stated"}.` }), h("div", { class: "tnf" }, la_, lo_, rr, b)); });
-    if (D.refOut) { const o = D.refOut, c = o.res.calculated, bt = h("button", { class: "btn g", type: "button", id: "dsruse", text: "Use means as targets (set tolerances yourself)" }); bt.onclick = useRefTargets; const ss = h("button", { class: "btn g", type: "button", id: "dsrstride", text: "Use this achieved scale for all sites" }); ss.onclick = () => { D.baselineM = o.res.provenance.slopeBaselineM; D.an = null; terrainAll(); refMetrics(o.gi, o.lat, o.lon, o.rad); };
-      w.append(h("p", { class: "def", id: "dsrout", text: o.res.status !== "ok" ? "Reference site: " + o.res.reasons.join(" ") : `Reference site ${o.lat}, ${o.lon}: mean slope ${fx(c.mean_slope_deg)}° (SD ${fx(c.slope_sd_deg)}°), roughness index ${fx(c.mean_tri_m)} m (SD ${fx(c.tri_sd_m)} m), relief ${fx(c.elevation_range_m, 0)} m, at a ${o.res.provenance.slopeBaselineM} m baseline. Absolute elevation is not used: datums differ between bodies.` }), h("div", { class: "ewact" }, bt, ss)); }
+    if (D.refOut) {
+      const o = D.refOut, c = o.res.calculated;
+      const bt = h("button", { class: "btn g", type: "button", id: "dsruse", text: "Add scalar means as scenario targets (set tolerances yourself)" }); bt.onclick = useRefTargets;
+      const cmp = h("button", { class: "btn p", type: "button", id: "dsrcompare", text: "Compare candidate terrain distributions" }); cmp.onclick = runTerrainComparison;
+      const ss = h("button", { class: "btn g", type: "button", id: "dsrstride", text: "Use this output spacing and baseline for all sites" }); ss.onclick = () => { D.baselineM = o.res.provenance.slopeBaselineM; D.outputSpacingM = o.res.provenance.outputSampleSpacingM.x; D.an = null; terrainAll(); refMetrics(o.gi, o.lat, o.lon, o.rad); };
+      w.append(h("p", { class: "def", id: "dsrout", text: o.res.status !== "ok" ? "Reference site: " + o.res.reasons.join(" ") : `Reference site ${o.lat}, ${o.lon}: mean slope ${fx(c.mean_slope_deg)}° (SD ${fx(c.slope_sd_deg)}°), roughness index ${fx(c.mean_tri_m)} m (SD ${fx(c.tri_sd_m)} m), relief ${fx(c.elevation_range_m, 0)} m, at a ${o.res.provenance.slopeBaselineM} m derivative baseline and ${o.res.provenance.outputSampleSpacingM.x} m common output spacing. Absolute elevation is not compared between bodies.` }), h("p", { class: "def", text: "For a valid cross-world distribution comparison, candidate and reference footprint radii must match exactly. The comparison reports physical distances, not a combined rank." }), h("div", { class: "ewact" }, cmp, bt, ss));
+    }
     /* 5 targets */
     w.append(h("h3", { class: "ewh3", text: "5. Target profile (your definition of the analog)" }), h("p", { class: "def", text: "Each requirement has units, a tolerance (the distance at which closeness falls to 0) and a weight. Targets are USER-PROVIDED; nothing is assumed." }));
     D.targets.forEach((t, i) => { const fs = h("select", { "aria-label": "Feature" }, Object.entries(FEAT).map(([k, v]) => h("option", { value: k, text: `${v.label} (${v.u})` }))); fs.value = t.feature; fs.onchange = () => { t.feature = fs.value; D.an = null; EV.render(); }; const me = h("select", { "aria-label": "Method" }, [["target_value", "near value"], ["target_interval", "inside range"], ["min", "at least"], ["max", "at most"]].map(([k, l]) => h("option", { value: k, text: l }))); me.value = t.method; me.onchange = () => { t.method = me.value; D.an = null; EV.render(); };
@@ -3525,6 +3530,7 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
     const rc = h("input", { type: "checkbox", id: "dsrc" }); rc.checked = D.rankComplete; rc.onchange = () => { D.rankComplete = rc.checked; EV.render(); }; const ev = h("button", { class: "btn p", type: "button", id: "dseval", text: "Evaluate candidates" }); ev.onclick = evaluate;
     w.append(h("div", { class: "ewact" }, at), h("p", { class: "def" }, rc, " Rank only candidates with complete evidence (recommended: a candidate missing a measured feature is listed but not ranked)."), h("div", { class: "ewact" }, ev));
     if (D.an) w.append(results());
+    if (D.refOut && D.terrainComparisons.size) w.append(terrainComparisonResults());
     w.append(h("h3", { class: "ewh3", text: "Method" }), h("p", { class: "def", text: "Closeness per feature = max(0, 1 − distance / tolerance) (a triangular kernel), where distance is measured to the target value, to the nearest end of a range, or past a one-sided limit, in canonical units. Overall closeness = Σ weight × closeness / Σ weight over scored features. Evidence coverage = Σ weight of scored features / Σ weight of all required and optional features. Data quality is a categorical summary of flags (unknown uncertainty, resolution, time). Uncertainty intervals appear only where the source provides year-to-year variability of the ten-year mean; otherwise it is unknown, not zero. These four quantities are reported separately. Missing, invalid or incompatible features are never scored as zero." }));
     return w;
   }
@@ -3545,18 +3551,42 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
     scenarios.forEach((r, i) => row(r, null, i + 1));
     others.forEach((r) => row(r, null, null));
     w.append(h("div", { class: "ewtw" }, h("table", { class: "ewt", id: "dsres" }, h("thead", null, h("tr", null, ["Order", "Candidate", "Closeness (not a probability)", "Uncertainty interval", "Evidence coverage", "Data quality", "Status", "Missing features"].map((x) => h("th", { text: x })))), tb)));
-    if (D.refOut && D.terrainComparisons.size) {
-      const compRows = D.cands.map((c) => {
-        const x = D.terrainComparisons.get(c.key) || {}, a = x.slope || {}, b = x.ruggedness || {};
-        const status = a.ok && b.ok ? "comparable" : (a.state || b.state || "not comparable");
-        const reason = !a.ok ? a.reason : (!b.ok ? b.reason : "Matched footprint, output spacing, derivative baseline and resampling policy.");
-        return [c.name, a.ok ? a.wasserstein1.toFixed(4) + " deg" : "not comparable", b.ok ? b.wasserstein1.toFixed(3) + " m" : "not comparable", status, reason];
-      });
-      w.append(h("h3", { class: "ewh3", text: "Cross-world terrain distribution distances (not a combined rank)" }),
-        h("p", { class: "def", text: "Candidate Earth DEMs are area-aggregated to the same physical output spacing as the imported Mars/Moon reference DEM before slope and Riley TRI are derived. Distances are empirical Wasserstein-1 values in physical units, not 0–1 similarity scores or probabilities. A row marked not comparable has failed a support or coverage gate; no value is guessed." }),
-        h("div", { class: "ewtw" }, h("table", { class: "ewt", id: "dsterraindist" }, h("thead", null, h("tr", null, ["Candidate", "Slope distribution W1", "Riley TRI distribution W1", "Comparability", "Reason"].map((x) => h("th", { text: x }))), h("tbody", null, compRows.map((row) => h("tr", null, row.map((v) => h("td", { text: String(v) }))))))));
-    }
     const c = h("button", { class: "btn g", type: "button", id: "dscsvx", text: "Export CSV with provenance" }), j = h("button", { class: "btn g", type: "button", id: "dsjsonx", text: "Export JSON with provenance" }); c.onclick = exportCsv; j.onclick = exportJson; w.append(h("div", { class: "ewact" }, c, j)); return w;
+  }
+  function runTerrainComparison() {
+    D.errs = [];
+    if (!D.refOut || !D.refOut.res || D.refOut.res.status !== "ok") {
+      D.errs.push("Import and successfully analyse a planetary reference DEM before comparing terrain distributions.");
+      EV.render(); return;
+    }
+    if (!D.cands.length) {
+      D.errs.push("Add candidate Earth locations first.");
+      EV.render(); return;
+    }
+    terrainAll();
+    if (!D.terrain.size) D.errs.push("No candidate terrain analyses were produced. Import NASADEM tiles covering the candidate locations.");
+    EV.render();
+  }
+  function terrainComparisonResults() {
+    const w = h("div", { class: "dsr" });
+    const compRows = D.cands.map((c) => {
+      const x = D.terrainComparisons.get(c.key) || {}, a = x.slope || {}, b = x.ruggedness || {};
+      const status = a.ok && b.ok ? "comparable" : (a.state || b.state || "not comparable");
+      const reason = !a.ok ? a.reason : (!b.ok ? b.reason : "Matched footprint, output spacing, derivative baseline and area-aggregation policy.");
+      return [c.name, a.ok ? a.wasserstein1.toFixed(4) + " deg" : "not comparable", b.ok ? b.wasserstein1.toFixed(3) + " m" : "not comparable", status, reason];
+    });
+    w.append(h("h3", { class: "ewh3", text: "Cross-world terrain distribution distances (not a combined rank)" }),
+      h("p", { class: "def", text: "Candidate Earth DEMs are area-aggregated to the same physical output spacing as the imported Mars/Moon reference DEM before slope and Riley TRI are derived. Distances are empirical Wasserstein-1 values in physical units, not 0–1 similarity scores or probabilities. A row marked not comparable has failed a support or coverage gate; no value is guessed." }),
+      h("div", { class: "ewtw" }, h("table", { class: "ewt", id: "dsterraindist" }, h("thead", null, h("tr", null, ["Candidate", "Slope distribution W1", "Riley TRI distribution W1", "Comparability", "Reason"].map((x) => h("th", { text: x }))), h("tbody", null, compRows.map((row) => h("tr", null, row.map((v) => h("td", { text: String(v) }))))))));
+    const ex = h("button", { class: "btn g", type: "button", text: "Export terrain comparison evidence" });
+    ex.onclick = () => dl("terrain-distribution-comparisons.json", JSON.stringify({
+      method: "empirical Wasserstein-1 distance on 21 quantiles",
+      reference: D.refOut ? { site: { lat: D.refOut.lat, lon: D.refOut.lon, radiusKm: D.refOut.rad }, result: D.refOut.res } : null,
+      parameters: { outputSpacingM: D.outputSpacingM, derivativeBaselineM: D.baselineM, minSourceCoverage: D.minCov / 100 },
+      comparisons: [...D.terrainComparisons.entries()].map(([candidateKey, comparison]) => ({ candidateKey, comparison }))
+    }, null, 1));
+    w.append(h("div", { class: "ewact" }, ex));
+    return w;
   }
   const go = Q_("#rdgo"); if (go) go.onclick = () => EV.open("discovery");
   function Q_(s) { return document.querySelector(s); }
