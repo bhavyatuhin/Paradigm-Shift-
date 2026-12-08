@@ -60,3 +60,18 @@ The function returns a distance in the metric's physical unit. It does not conve
 The engine now separates verified scientific rankings from preliminary scenario orderings. A candidate is included in `ranking` only when the profile status is `verified`, every scored feature has a `verified` target status, and every scored tolerance has basis `verified`. Researcher-supplied or illustrative assumptions remain visible in `scenarioRanking`, not mixed into the scientific ranking.
 
 Multiple mutually consistent observations with aligned support are not automatically reduced to one preferred record. Without an explicit aggregation model and covariance information, they remain unresolved and are not scored or used for hard constraints.
+
+
+## Common physical terrain grid
+
+The terrain module now supports `analyseSiteAtScale` and `analysePlanetSiteAtScale`. Both first aggregate source DEM elevations onto a local metric grid, then calculate Horn 3×3 slope and Riley-style 8-neighbour terrain ruggedness on that common grid. The aggregation is an area-weighted mean of source-cell elevation values using rectangular cell overlap in a local tangent plane. It is not nearest-neighbour interpolation. A source-coverage threshold must be supplied; cells below that threshold are marked missing. Upsampling is rejected, and the local equirectangular approximation is refused within 5° of a pole.
+
+For cross-world terrain-distribution distances, both sites must have the same physical footprint radius, derivative baseline, output sample spacing, area-aggregation method and source-coverage threshold. The comparison returns an empirical Wasserstein-1 distance for slope (degrees) or Riley TRI (metres), not a similarity score. Elevation itself is not compared across bodies because vertical datums differ.
+
+The resampled output does not report the aggregated centre cell as a raw dataset-value observation. Source-native resolution, common output spacing, aggregation method, coverage threshold, input datasets and processing are retained in provenance.
+
+## Climate evidence safeguards
+
+NASA POWER meteorology uses a 0.5° latitude × 0.625° longitude grid, not a single isotropic 0.625° cell. Observation metadata now preserves both angular axis increments. Multi-year sample standard deviation is retained as between-year temporal variability in quality metadata; it is not misrepresented as measurement uncertainty or standard error of a mean. The real-data workspace defaults to the explicit 2015–2024 monthly product. Climate features require explicit time-period start and end dates; a climatology with an unknown averaging period cannot be scored.
+
+The former real-data Mars climate benchmark was removed. The project did not contain a matched, traceable Mars climate target, and Earth 2 m air temperature / precipitation are not automatically comparable with Mars surface climate. Earth climate retrieval is context only until a scientifically matched Mars product is integrated.
