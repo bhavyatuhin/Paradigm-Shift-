@@ -3228,12 +3228,28 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
   const MET = Object.entries(T.METRICS).map(([k, m]) => [k, m.label + " (" + m.unit + ")"]);
 
   /* ---------- imports ---------- */
+  async function sha256Buffer(buffer) {
+    if (!window.crypto || !window.crypto.subtle) return null;
+    const digest = await window.crypto.subtle.digest("SHA-256", buffer);
+    return Array.from(new Uint8Array(digest)).map((v) => v.toString(16).padStart(2, "0")).join("");
+  }
   async function importTiles(files) {
     S.err = []; for (const file of files) {
       const lower = file.name.toLowerCase(), buf = await file.arrayBuffer();
-      if (lower.endsWith(".num")) { const p = T.parseNum(buf, file.name); if (!p.ok) { S.err.push(file.name + ": " + p.error); continue; } const k = p.lat0 + "," + p.lon0, t = S.tiles.get(k); if (t) t.num = p.num; else S.pendingNum.set(k, p.num); continue; }
+      const sourceFile = { file: file.name, bytes: file.size, sha256: await sha256Buffer(buf) };
+      if (!sourceFile.sha256) S.err.push(file.name + ": SHA-256 is unavailable in this browser context; the tile can be inspected but cannot pass reproducible cross-world comparison.");
+      if (lower.endsWith(".num")) {
+        const p = T.parseNum(buf, file.name); if (!p.ok) { S.err.push(file.name + ": " + p.error); continue; }
+        const k = p.lat0 + "," + p.lon0, t = S.tiles.get(k);
+        if (t) { t.num = p.num; t.sourceFiles = (t.sourceFiles || []).concat([sourceFile]); }
+        else { const pending = S.pendingNum.get(k) || { sourceFiles: [] }; pending.num = p.num; pending.sourceFiles.push(sourceFile); S.pendingNum.set(k, pending); }
+        continue;
+      }
       if (!lower.endsWith(".hgt")) { S.err.push(file.name + ": only .hgt (and optional .num) tiles are accepted."); continue; }
-      const p = T.parseHgt(buf, file.name); if (!p.ok) { S.err.push(file.name + ": " + p.error); continue; } const k = p.tile.lat0 + "," + p.tile.lon0; if (S.pendingNum.has(k)) { p.tile.num = S.pendingNum.get(k); S.pendingNum.delete(k); } S.tiles.set(k, p.tile);
+      const p = T.parseHgt(buf, file.name); if (!p.ok) { S.err.push(file.name + ": " + p.error); continue; }
+      const k = p.tile.lat0 + "," + p.tile.lon0; p.tile.sourceFiles = [sourceFile];
+      if (S.pendingNum.has(k)) { const pending = S.pendingNum.get(k); p.tile.num = pending.num; p.tile.sourceFiles = p.tile.sourceFiles.concat(pending.sourceFiles || []); S.pendingNum.delete(k); }
+      S.tiles.set(k, p.tile);
     }
     S.ran = false; EV.render();
   }
