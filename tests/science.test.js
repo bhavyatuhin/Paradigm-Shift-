@@ -157,14 +157,14 @@ test('matching engine separates verified rankings from preliminary scenario orde
 test('sensitivity analysis works on scenario orderings without calling them scientific rankings', () => {
   const profile = makeProfile();
   profile.features.push({
-    feature: 'precipitation_annual', role: 'required', weight: 1,
+    feature: 'elevation', role: 'required', weight: 1,
     weightRationale: 'Synthetic unit-test fixture only.',
-    comparison: { method: 'target_value', target: 100, unit: 'mm/yr', tolerance: { value: 50, basis: 'researcher_supplied' } },
+    comparison: { method: 'target_value', target: 100, unit: 'm', tolerance: { value: 50, basis: 'researcher_supplied' } },
     targetStatus: 'researcher_supplied'
   });
   const candidates = [
-    { id: 'scenario-a', observations: [makeObservation(), makeObservation({ id: 'TEST.PRECIP.A.001', feature: 'precipitation_annual', measurement: { value: 100, unit: 'mm/yr', method: 'synthetic unit-test fixture' } })] },
-    { id: 'scenario-b', observations: [makeObservation({ id: 'TEST.TEMP.B.001', measurement: { value: 10, unit: 'C', method: 'synthetic unit-test fixture; 2 m air temperature' } }), makeObservation({ id: 'TEST.PRECIP.B.001', feature: 'precipitation_annual', measurement: { value: 150, unit: 'mm/yr', method: 'synthetic unit-test fixture' } })] }
+    { id: 'scenario-a', observations: [makeObservation(), makeObservation({ id: 'TEST.ELEV.A.001', feature: 'elevation', measurement: { value: 100, unit: 'm', method: 'synthetic unit-test fixture' } })] },
+    { id: 'scenario-b', observations: [makeObservation({ id: 'TEST.TEMP.B.001', measurement: { value: 10, unit: 'C', method: 'synthetic unit-test fixture; 2 m air temperature' } }), makeObservation({ id: 'TEST.ELEV.B.001', feature: 'elevation', measurement: { value: 150, unit: 'm', method: 'synthetic unit-test fixture' } })] }
   ];
   const result = Matching.sensitivity({ profile, candidates, options: {} });
   assert.equal(result.available, true, JSON.stringify(result));
