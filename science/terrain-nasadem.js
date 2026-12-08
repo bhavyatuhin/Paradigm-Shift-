@@ -220,7 +220,7 @@
         if (raw.v !== null && raw.v !== undefined) { sum += raw.v * area; validArea += area; }
       }
       var fraction = Math.min(1, validArea / targetArea);
-      var out = { v: fraction >= minSourceCoverage && validArea > 0 ? sum / validArea : null, num: null, numCounts: numCounts, sourceCoverage: fraction, sourceCells: sourceCells };
+      var out = sourceCells === 0 ? undefined : { v: fraction >= minSourceCoverage && validArea > 0 ? sum / validArea : null, num: null, numCounts: numCounts, sourceCoverage: fraction, sourceCells: sourceCells };
       cache.set(key, out); return out;
     }
     var target = {
