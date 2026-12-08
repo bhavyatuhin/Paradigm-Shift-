@@ -190,7 +190,7 @@
    */
   function resampleGrid(site, source, opts) {
     opts = opts || {};
-    var spacing = opts.outputSpacingM, minSourceCoverage = opts.minSourceCoverage === undefined ? opts.minCoverage : opts.minSourceCoverage;
+    var spacing = opts.outputSpacingM, minSourceCoverage = opts.minSourceCoverage;
     if (!Number.isFinite(spacing) || spacing <= 0) return { ok: false, error: "outputSpacingM must be a positive physical spacing in metres." };
     if (!Number.isFinite(minSourceCoverage) || minSourceCoverage <= 0 || minSourceCoverage > 1) return { ok: false, error: "minSourceCoverage (0, 1] must be explicitly supplied; no source-cell coverage threshold is guessed." };
     var native = source.cellSize(site.lat), maxNative = Math.max(native.dx, native.dy);
@@ -294,7 +294,7 @@
         feature: metric.feature,
         measurement: { value: value, unit: metric.unit, method: method },
         dataStatus: "derived",
-        provenance: { sourceName: p.dataset, datasetId: sourceId, sourceUrl: p.sourceUrl || undefined, doi: p.doi || undefined, verticalDatum: p.verticalDatum || undefined, numLayerLoaded: p.numLayerLoaded === true, countMask: p.countMask || undefined, resampling: p.resampling || undefined, sourceFiles: p.sourceFiles || [], accessedAt: now || p.importedOn || undefined, sourceManifestSchema: p.sourceManifestSchema || undefined, dataSemantics: p.dataSemantics || undefined, outputGridChecksum: p.outputGridChecksum || undefined },
+        provenance: { sourceName: p.dataset, datasetId: sourceId, sourceUrl: p.sourceUrl || undefined, doi: p.doi || undefined, verticalDatum: p.verticalDatum || undefined, numLayerLoaded: p.numLayerLoaded === true, countMask: p.countMask || undefined, resampling: p.resampling || undefined, minCoverage: p.minCoverage, sourceFiles: p.sourceFiles || [], accessedAt: now || p.importedOn || undefined, sourceManifestSchema: p.sourceManifestSchema || undefined, dataSemantics: p.dataSemantics || undefined, outputGridChecksum: p.outputGridChecksum || undefined },
         processingHistory: [
           { step: "import", description: "user-imported raster/grid: " + ((p.tilesUsed || []).join(", ") || p.dataset) },
           { step: "sample", description: "site " + site.lat + ", " + site.lon + "; footprint " + p.footprint },
@@ -341,8 +341,8 @@
     var da = a.calculated.distributions && a.calculated.distributions[key], db = b.calculated.distributions && b.calculated.distributions[key];
     if (!da || !db || !Array.isArray(da.values) || !Array.isArray(db.values) || da.values.length !== 21 || db.values.length !== 21) return { ok: false, state: "distribution_unavailable", reason: "Both sites must contain the full 21-quantile distribution summary for this metric." };
     var pa = a.provenance || {}, pb = b.provenance || {};
-    if (!pa.resampling || !pb.resampling || pa.resampling.method !== pb.resampling.method ||
-        pa.resampling.minSourceCoverage !== pb.resampling.minSourceCoverage) return { ok: false, state: "incompatible_resampling_method", reason: "Both grids must use the same explicit area-aggregation method and source-coverage threshold before their terrain distributions are compared." };
+    if (!pa.resampling || !pb.resampling || pa.resampling.method !== pb.resampling.method) return { ok: false, state: "incompatible_resampling_method", reason: "Both grids must use the same explicit area-aggregation method before their terrain distributions are compared." };
+    if (pa.resampling.minSourceCoverage !== pb.resampling.minSourceCoverage || pa.minCoverage !== pb.minCoverage) return { ok: false, state: "incompatible_coverage_policy", reason: "Both grids must use the same explicit minimum source-cell area coverage and minimum footprint coverage thresholds." };
     function hasVerifiedSourceQuality(p) {
       if (p.body === "Earth") return p.numLayerLoaded === true && p.resampling.qualityPolicy === "NASADEM_NUM_SRTM_1_23_ONLY" && Array.isArray(p.sourceFiles) && p.sourceFiles.length > 0 && p.sourceFiles.every(function (f) { return typeof f.sha256 === "string" && /^[a-f0-9]{64}$/i.test(f.sha256); });
       var mask = p.countMask, files = p.sourceFiles;
@@ -378,7 +378,7 @@
       sampleCounts: [da.sampleCount, db.sampleCount], bodies: [pa.body || null, pb.body || null], sourceDatasets: [pa.datasetId || pa.dataset || null, pb.datasetId || pb.dataset || null], footprintRadiusM: pa.footprintRadiusM,
       support: { derivativeBaselineXM: pa.slopeBaselineXM, derivativeBaselineYM: pa.slopeBaselineYM,
         outputSampleSpacingM: pa.outputSampleSpacingM, maxRelativeSupportMismatch: maxMismatch,
-        sourceQualityPolicies: [pa.resampling.qualityPolicy, pb.resampling.qualityPolicy] },
+        sourceQualityPolicies: [pa.resampling.qualityPolicy, pb.resampling.qualityPolicy], footprintCoverageThresholds: [pa.minCoverage, pb.minCoverage], sourceCellCoverageThresholds: [pa.resampling.minSourceCoverage, pb.resampling.minSourceCoverage], footprintCoverageFractions: [a.coverage && a.coverage.fraction, b.coverage && b.coverage.fraction], meanSourceCellCoverage: [a.coverage && a.coverage.meanSourceCellCoverage, b.coverage && b.coverage.meanSourceCellCoverage] },
       interpretation: "A physical distribution distance, not a 0-1 similarity score, probability, confidence interval or analog validation. Spatial autocorrelation and unequal sample counts are not converted into independent-sample uncertainty." };
   }
   return { compareTerrainDistributions: compareTerrainDistributions, resampleGrid: resampleGrid, analyseSiteAtScale: analyseSiteAtScale, analysePlanetSiteAtScale: analysePlanetSiteAtScale, RADII: RADII, parseAscGrid: parseAscGrid, planetGrid: planetGrid, analysePlanetSite: analysePlanetSite, analyseGrid: analyseGrid, N: N, VOID: VOID, DATASET: DATASET, ADAPTERS: ADAPTERS, METRICS: METRICS, cellSizeM: cellSizeM, parseTileName: parseTileName, parseHgt: parseHgt, parseNum: parseNum, parseSitesCsv: parseSitesCsv, analyseSite: analyseSite, tileName: tileName, registerFeatures: registerFeatures, observationsFor: observationsFor, buildProfile: buildProfile, toCSV: toCSV, toJSON: toJSON, csvTemplate: csvTemplate, _sampler: makeSampler };
