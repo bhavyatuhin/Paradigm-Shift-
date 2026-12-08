@@ -3575,9 +3575,15 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
       const reason = !a.ok ? a.reason : (!b.ok ? b.reason : "Matched footprint, output spacing, derivative baseline and area-aggregation policy.");
       return [c.name, a.ok ? a.wasserstein1.toFixed(4) + " deg" : "not comparable", b.ok ? b.wasserstein1.toFixed(3) + " m" : "not comparable", status, reason];
     });
-    w.append(h("h3", { class: "ewh3", text: "Cross-world terrain distribution distances (not a combined rank)" }),
+    const head = h("thead", null, h("tr", null, ["Candidate", "Slope distribution W1", "Riley TRI distribution W1", "Comparability", "Reason"].map((x) => h("th", { text: x }))));
+    const body = h("tbody");
+    compRows.forEach((row) => body.appendChild(h("tr", null, row.map((v) => h("td", { text: String(v) })))));
+    const table = h("table", { class: "ewt", id: "dsterraindist" }, head, body);
+    w.append(
+      h("h3", { class: "ewh3", text: "Cross-world terrain distribution distances (not a combined rank)" }),
       h("p", { class: "def", text: "Candidate Earth DEMs are area-aggregated to the same physical output spacing as the imported Mars/Moon reference DEM before slope and Riley TRI are derived. Distances are empirical Wasserstein-1 values in physical units, not 0–1 similarity scores or probabilities. A row marked not comparable has failed a support or coverage gate; no value is guessed." }),
-      h("div", { class: "ewtw" }, h("table", { class: "ewt", id: "dsterraindist" }, h("thead", null, h("tr", null, ["Candidate", "Slope distribution W1", "Riley TRI distribution W1", "Comparability", "Reason"].map((x) => h("th", { text: x }))), h("tbody", null, compRows.map((row) => h("tr", null, row.map((v) => h("td", { text: String(v) }))))))));
+      h("div", { class: "ewtw" }, table)
+    );
     const ex = h("button", { class: "btn g", type: "button", text: "Export terrain comparison evidence" });
     ex.onclick = () => dl("terrain-distribution-comparisons.json", JSON.stringify({
       method: "empirical Wasserstein-1 distance on 21 quantiles",
