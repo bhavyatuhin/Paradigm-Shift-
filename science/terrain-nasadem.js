@@ -243,7 +243,7 @@
   }
   function analyseSiteAtScale(site, tiles, opts) {
     opts = opts || {}; var source = nasademGrid(tiles), r = resampleGrid(site, source, opts);
-    if (!r.ok) return { site: site, status: "incompatible_resolution", reasons: [r.error], coverage: null, direct: null, calculated: null, provenance: source.prov(site, opts, opts.now || null) };
+    if (!r.ok) return { site: site, status: r.error.indexOf("NUM quality tile") !== -1 ? "quality_mask_missing" : "incompatible_resolution", reasons: [r.error], coverage: null, direct: null, calculated: null, provenance: source.prov(site, opts, opts.now || null) };
     return analyseGrid(site, r.grid, opts);
   }
   function analysePlanetSiteAtScale(site, grid, meta, opts) {
