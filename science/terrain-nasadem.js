@@ -105,10 +105,10 @@
     }
     var loc = G.locate(site.lat, site.lon), gi0 = loc.gi, gj0 = loc.gj, c0 = get(gi0, gj0);
     if (c0 === undefined) { res.status = "no_data"; res.reasons.push(G.noData(site)); res.provenance = G.prov(site, opts, now); attachScaleMetadata(res.provenance); return res; }
-    var ry = Math.ceil(R / cs.dy) + 1, rx = Math.ceil(R / cs.dx) + 1, expected = 0, valid = 0, voids = 0, missing = 0, interp = 0, numErrors = 0, withNum = 0, numClasses = {}, zs = [], cells = [];
+    var ry = Math.ceil(R / cs.dy) + 1, rx = Math.ceil(R / cs.dx) + 1, expected = 0, valid = 0, voids = 0, missing = 0, interp = 0, numErrors = 0, withNum = 0, numClasses = {}, zs = [], cells = [], sourceCoverageSamples = [];
     for (var i = -ry; i <= ry; i++) for (var j = -rx; j <= rx; j++) {
       if (Math.hypot(i * cs.dy, j * cs.dx) > R) continue; expected++; var s = get(gi0 + i, gj0 + j);
-      if (s === undefined) { missing++; continue; } if (s.v === null) { voids++; continue; } valid++; zs.push(s.v); cells.push([i, j]); if (s.numCounts) { Object.keys(s.numCounts).forEach(function (numKey) { var count = s.numCounts[numKey]; withNum += count; numClasses[numKey] = (numClasses[numKey] || 0) + count; if (numKey === '250' || numKey === '251') interp += count; if (numKey === '255') numErrors += count; }); }
+      if (s === undefined) { missing++; continue; } if (s.v === null) { voids++; continue; } valid++; zs.push(s.v); cells.push([i, j]); if (Number.isFinite(s.sourceCoverage)) sourceCoverageSamples.push(s.sourceCoverage); if (s.numCounts) { Object.keys(s.numCounts).forEach(function (numKey) { var count = s.numCounts[numKey]; withNum += count; numClasses[numKey] = (numClasses[numKey] || 0) + count; if (numKey === '250' || numKey === '251') interp += count; if (numKey === '255') numErrors += count; }); }
       else if (s.num !== null) { withNum++; var numKey = String(s.num); numClasses[numKey] = (numClasses[numKey] || 0) + 1; if (s.num === 250 || s.num === 251) interp++; if (s.num === 255) numErrors++; }
     }
     var slopes = [], tris = [];
@@ -118,7 +118,9 @@
       if (!ok) continue; var m = G.cellSize(site.lat + ci * G.stepDeg), dx = m.dx * strideX, dy = m.dy * strideY, dzdx = ((z[2] + 2 * z[5] + z[8]) - (z[0] + 2 * z[3] + z[6])) / (8 * dx), dzdy = ((z[0] + 2 * z[1] + z[2]) - (z[6] + 2 * z[7] + z[8])) / (8 * dy);   /* z[0] is the north-west neighbour: row index grows to the north */
       slopes.push(Math.atan(Math.hypot(dzdx, dzdy)) / D2R); var ss = 0; for (var n = 0; n < 9; n++) if (n !== 4) ss += (z[n] - z[4]) * (z[n] - z[4]); tris.push(Math.sqrt(ss));
     }
-    var frac = expected ? valid / expected : 0, center = G.centerOf(gi0, gj0); res.coverage = { expected: expected, valid: valid, voidCells: voids, missingTileCells: missing, fraction: frac, slopeCells: slopes.length, slopeFraction: expected ? slopes.length / expected : 0, interpolatedFraction: withNum > numErrors ? interp / (withNum - numErrors) : null, numErrorCells: numErrors, numErrorFraction: withNum ? numErrors / withNum : null, numClassCounts: numClasses, minRequired: minCov };
+    var frac = expected ? valid / expected : 0, center = G.centerOf(gi0, gj0); res.coverage = { expected: expected, valid: valid, voidCells: voids, missingTileCells: missing, fraction: frac, slopeCells: slopes.length, slopeFraction: expected ? slopes.length / expected : 0, interpolatedFraction: withNum > numErrors ? interp / (withNum - numErrors) : null, numErrorCells: numErrors, numErrorFraction: withNum ? numErrors / withNum : null, numClassCounts: numClasses, minRequired: minCov,
+      meanSourceCellCoverage: sourceCoverageSamples.length ? sourceCoverageSamples.reduce(function (a, b) { return a + b; }, 0) / sourceCoverageSamples.length : null,
+      minSourceCellCoverage: sourceCoverageSamples.length ? Math.min.apply(null, sourceCoverageSamples) : null, resampledOutputCells: sourceCoverageSamples.length };
     res.provenance = G.prov(site, opts, now); attachScaleMetadata(res.provenance);
     if (c0.v === null) res.reasons.push("The sample nearest the site centre is a void (no value); no centre elevation is reported.");
     if (numErrors > 0) res.reasons.push("The NASADEM NUM layer marks " + numErrors + " sampled cell(s) as ERROR (255). Their DEM values are retained as supplied, but the NUM quality flag is reported separately and is not counted as interpolation.");
@@ -195,7 +197,7 @@
     if (Math.abs(site.lat) >= 85) return { ok: false, error: "The local equirectangular resampler is not supported within 5 degrees of a pole; use a correctly georeferenced polar stereographic DEM." };
     var metresPerDegree = source.stepDeg > 0 ? { x: native.dx / source.stepDeg, y: native.dy / source.stepDeg } : null;
     if (!metresPerDegree || !Number.isFinite(metresPerDegree.x) || !Number.isFinite(metresPerDegree.y) || metresPerDegree.x <= 0 || metresPerDegree.y <= 0) return { ok: false, error: "Source grid does not expose valid local metric cell dimensions." };
-    var stepLat = spacing / metresPerDegree.y, stepLon = spacing / metresPerDegree.x, cache = new Map(), targetArea = spacing * spacing, cosLat = Math.cos(site.lat * Math.PI / 180), R = source.bodyRadiusM || (native.dx / (source.stepDeg * Math.PI / 180 * cosLat));
+    var stepLat = spacing / metresPerDegree.y, stepLon = spacing / metresPerDegree.x, cache = new Map(), targetArea = spacing * spacing, cosLat = Math.cos(site.lat * Math.PI / 180), Rlon = native.dx / (source.stepDeg * Math.PI / 180 * cosLat), Rlat = native.dy / (source.stepDeg * Math.PI / 180);
     var rx = Math.ceil((spacing / 2 + native.dx / 2) / native.dx) + 2, ry = Math.ceil((spacing / 2 + native.dy / 2) / native.dy) + 2;
     function sample(gi, gj) {
       var key = gi + "," + gj;
