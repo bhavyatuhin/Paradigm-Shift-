@@ -267,3 +267,12 @@ The following repairs are now present in the branch and are covered by determini
 - Independent scientific validation and sensitivity analysis.
 
 The application has **not** yet been promoted to `main` or deployed from this branch. No real NASADEM/MOLA/LOLA tile was processed during these software tests; the terrain tests are synthetic algorithm fixtures only.
+
+
+## 9. Further engine and terrain safeguards added after the baseline audit
+
+- **Replicate handling:** the matching engine no longer selects one record merely because multiple same-support observations are mutually consistent. Without an explicit aggregation model and covariance information, replicate sets remain unresolved and cannot drive scores or hard constraints.
+- **Ranking eligibility:** only verified profiles with verified target statuses and verified tolerance bases enter the scientific `ranking`. Researcher-supplied and illustrative analyses are exposed separately as `scenarioRanking`.
+- **Terrain distributions:** terrain analyses now retain 21-quantile summaries for elevation, slope and Riley-style ruggedness. A new distribution-distance function computes an empirical Wasserstein-1 distance for slope/ruggedness only when physical footprint, derivative baselines and output sampling match. It returns physical distance, not a similarity probability.
+
+These changes do **not** close the major terrain gap: output samples remain on each raster's native spacing. A common-scale resampling/aggregation method with anti-aliasing and explicit uncertainty/quality propagation is still required before NASADEM and MOLA/LOLA distributions can be compared. Nor do they supply verified planetary targets or global candidate data.
