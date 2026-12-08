@@ -441,29 +441,36 @@
     if (!base.ok) return { available: false, reason: 'Baseline analysis failed: ' + base.errors.map(function (e) { return e.code; }).join(', ') };
     var scoredFeatures = {}; base.results.forEach(function (r) { r.features.forEach(function (f) { if (f.state === 'scored') scoredFeatures[f.feature] = true; }); });
     var names = Object.keys(scoredFeatures).sort();
-    if (base.ranking.length < 2) return { available: false, reason: 'Fewer than two candidates are ranked in the baseline, so there is no ranking to test.' };
-    if (names.length < 2) return { available: false, reason: 'Fewer than two features are scored, so weights and leave-one-out have nothing to vary.' };
+    var baseOrder = base.ranking.length ? base.ranking : (base.scenarioRanking || []);
+    var orderType = base.ranking.length ? 'verified_scientific_ranking' : 'preliminary_scenario_ordering';
+    if (baseOrder.length < 2) return { available: false, reason: 'Fewer than two candidates have a comparable baseline ordering (verified or preliminary scenario).', orderType: orderType };
+    if (names.length < 2) return { available: false, reason: 'Fewer than two features are scored, so weights and leave-one-out have nothing to vary.', orderType: orderType };
     var scenarios = [];
-    function run(id, description, p, feature, kind) { var r = evaluate({ profile: p, candidates: input.candidates, options: input.options }); scenarios.push({ id: id, description: description, feature: feature || null, kind: kind, ranking: r.ranking.map(function (x) { return x.candidateId; }), topId: r.ranking.length ? r.ranking[0].candidateId : null, similarities: r.ranking.reduce(function (m, x) { m[x.candidateId] = x.similarity; return m; }, {}) }); }
+    function run(id, description, p, feature, kind) {
+      var r = evaluate({ profile: p, candidates: input.candidates, options: input.options });
+      var order = r.ranking.length ? r.ranking : (r.scenarioRanking || []);
+      scenarios.push({ id: id, description: description, feature: feature || null, kind: kind, ranking: order.map(function (x) { return x.candidateId; }), topId: order.length ? order[0].candidateId : null,
+        similarities: order.reduce(function (m, x) { m[x.candidateId] = x.similarity; return m; }, {}) });
+    }
     names.forEach(function (n) {
       wf.forEach(function (f) { run('weight:' + n + 'x' + f, n + ' weight x' + f, variant(profile, function (p) { p.features.forEach(function (x) { if (x.feature === n) x.weight = x.weight * f; }); }), n, 'weight'); });
       tf.forEach(function (f) { run('tolerance:' + n + 'x' + f, n + ' tolerance x' + f, variant(profile, function (p) { p.features.forEach(function (x) { if (x.feature === n && x.comparison && x.comparison.tolerance) x.comparison.tolerance.value = x.comparison.tolerance.value * f; }); }), n, 'tolerance'); });
       if (cfg.leaveOneOut !== false) run('remove:' + n, 'remove ' + n + ' from the profile (minScoredFeatures lowered to the remaining weighted features so the test varies the ranking, not the evidence minimum)', variant(profile, function (p) { p.features = p.features.filter(function (x) { return x.feature !== n; }); var rem = p.features.filter(function (x) { return x.role !== 'informational'; }).length; p.minimumEvidence = Object.assign({}, p.minimumEvidence, { minScoredFeatures: Math.min(p.minimumEvidence.minScoredFeatures || 1, Math.max(rem, 1)) }); }), n, 'remove');
     });
-    var baseRank = {}; base.ranking.forEach(function (r) { baseRank[r.candidateId] = r.rank; });
-    var perCandidate = base.ranking.map(function (r) {
-      var ranks = [r.rank], inN = 0; scenarios.forEach(function (s) { var i = s.ranking.indexOf(r.candidateId); if (i >= 0) { ranks.push(i + 1); inN++; } });
-      return { candidateId: r.candidateId, baselineRank: r.rank, minRank: Math.min.apply(null, ranks), maxRank: Math.max.apply(null, ranks), rankedInScenarios: inN, scenarios: scenarios.length };
+    var baseRank = {}; baseOrder.forEach(function (r, i) { baseRank[r.candidateId] = i + 1; });
+    var perCandidate = baseOrder.map(function (r, baseIndex) {
+      var ranks = [baseIndex + 1], inN = 0; scenarios.forEach(function (s) { var i = s.ranking.indexOf(r.candidateId); if (i >= 0) { ranks.push(i + 1); inN++; } });
+      return { candidateId: r.candidateId, baselineRank: baseIndex + 1, minRank: Math.min.apply(null, ranks), maxRank: Math.max.apply(null, ranks), rankedInScenarios: inN, scenarios: scenarios.length };
     });
     var influence = names.map(function (n) {
       var rel = scenarios.filter(function (s) { return s.feature === n; }), shift = 0, topChanges = 0;
-      rel.forEach(function (s) { if (s.topId !== base.ranking[0].candidateId) topChanges++; base.ranking.forEach(function (r) { var i = s.ranking.indexOf(r.candidateId); shift = Math.max(shift, i < 0 ? base.ranking.length : Math.abs(i + 1 - r.rank)); }); });
+      rel.forEach(function (s) { if (s.topId !== baseOrder[0].candidateId) topChanges++; baseOrder.forEach(function (r, baseIndex) { var i = s.ranking.indexOf(r.candidateId); shift = Math.max(shift, i < 0 ? baseOrder.length : Math.abs(i + 1 - (baseIndex + 1))); }); });
       return { feature: n, maxRankShift: shift, scenariosChangingTop: topChanges, scenarios: rel.length };
     }).sort(function (a, b) { return b.maxRankShift - a.maxRankShift || cmp(a.feature, b.feature); });
-    var topUnstable = scenarios.filter(function (s) { return s.topId !== base.ranking[0].candidateId; }), reasons = [];
+    var topUnstable = scenarios.filter(function (s) { return s.topId !== baseOrder[0].candidateId; }), reasons = [];
     if (topUnstable.length) reasons.push('The top-ranked candidate changes in ' + topUnstable.length + ' of ' + scenarios.length + ' scenarios (e.g. ' + topUnstable.slice(0, 3).map(function (s) { return s.description; }).join('; ') + ').');
     perCandidate.slice(0, 3).forEach(function (c) { if (c.maxRank - c.minRank > 1) reasons.push(c.candidateId + ' ranges from rank ' + c.minRank + ' to ' + c.maxRank + ' across scenarios.'); });
-    return { available: true, baseline: base.ranking.map(function (r) { return r.candidateId; }), scenarios: scenarios, perCandidate: perCandidate, featureInfluence: influence,
+    return { available: true, baselineOrderType: orderType, baseline: baseOrder.map(function (r) { return r.candidateId; }), scenarios: scenarios, perCandidate: perCandidate, featureInfluence: influence,
       assessment: { stable: reasons.length === 0, reasons: reasons, rule: 'Heuristic: stable = the top candidate never changes and none of the top three moves by more than one rank across the scenarios. Not a statistical test.' },
       limitations: ['One-at-a-time perturbations of weights and tolerances only; no joint or probabilistic exploration.', 'Scenario ranges are conventional factors, not estimates of real parameter uncertainty.', 'Only features scored in the baseline are varied.'] };
   }
