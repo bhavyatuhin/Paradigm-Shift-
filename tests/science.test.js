@@ -127,6 +127,36 @@ test('matching engine scores a valid derived observation reproducibly', () => {
   assert.equal(result.scenarioRanking[0].candidateId, 'candidate-a');
 });
 
+test('verified profiles cannot rank evidence with unknown measurement uncertainty or missing time support', () => {
+  const profile = makeProfile();
+  profile.status = 'verified';
+  profile.features[0].targetStatus = 'verified';
+  profile.features[0].comparison.tolerance.basis = 'verified';
+  const unknownUncertainty = makeObservation();
+  const result = Matching.evaluate({
+    profile,
+    candidates: [{ id: 'unknown-uncertainty', observations: [unknownUncertainty] }],
+    options: {}
+  });
+  assert.equal(result.results[0].status, 'preliminary');
+  assert.equal(result.ranking.length, 0);
+  assert.equal(result.scenarioRanking.length, 1);
+
+  profile.features[0].requiresTimePeriod = true;
+  const noPeriod = makeObservation({
+    id: 'TEST.NO.PERIOD.001',
+    time: undefined,
+    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'C' }
+  });
+  const periodResult = Matching.evaluate({
+    profile,
+    candidates: [{ id: 'unknown-time-support', observations: [noPeriod] }],
+    options: {}
+  });
+  assert.equal(periodResult.results[0].features[0].state, 'time_support_unknown');
+  assert.equal(periodResult.results[0].similarity.value, null);
+});
+
 test('matching engine separates verified rankings from preliminary scenario orderings', () => {
   const profile = makeProfile();
   const observation = makeObservation({
