@@ -380,6 +380,44 @@ test('report exports are deterministic for identical analysis input', () => {
   assert.match(a, /unit-test-temperature-profile/);
 });
 
+test('terrain distributions compare only after physical support and footprint alignment', () => {
+  function plane(multiplier) {
+    const n = 51, cell = 0.0001, half = n * cell / 2;
+    const rows = [];
+    for (let row = 0; row < n; row++) {
+      const values = [];
+      for (let col = 0; col < n; col++) values.push(String(multiplier * (col - 25) * 2));
+      rows.push(values.join(' '));
+    }
+    const ascii = [
+      'ncols 51', 'nrows 51',
+      'xllcorner ' + (-half), 'yllcorner ' + (-half),
+      'cellsize ' + cell, 'NODATA_value -9999', ...rows
+    ].join('\n');
+    return Terrain.parseAscGrid(ascii, { body: 'Mars', dataset: 'synthetic distribution fixture' });
+  }
+  const meta = makePlanetMeta('Mars', 'synthetic distribution fixture', 'TEST-DISTRIBUTION');
+  const site = { id: 'distribution', name: 'Synthetic distribution site', lat: 0, lon: 0, radiusKm: 0.2 };
+  const aGrid = plane(1), bGrid = plane(2);
+  assert.equal(aGrid.ok, true, aGrid.error);
+  assert.equal(bGrid.ok, true, bGrid.error);
+  const a = Terrain.analysePlanetSite(site, aGrid.grid, meta, { minCoverage: 0.9, baselineM: 100 });
+  const b = Terrain.analysePlanetSite(site, bGrid.grid, meta, { minCoverage: 0.9, baselineM: 100 });
+  assert.equal(a.status, 'ok');
+  assert.equal(b.status, 'ok');
+  assert.equal(a.calculated.distributions.slope_deg.values.length, 21);
+  const compared = Terrain.compareTerrainDistributions(a, b, 'slope');
+  assert.equal(compared.ok, true, JSON.stringify(compared));
+  assert.ok(compared.wasserstein1 > 0);
+  assert.equal(compared.unit, 'deg');
+  const otherFootprint = Terrain.analysePlanetSite(
+    { ...site, radiusKm: 0.3 }, bGrid.grid, meta, { minCoverage: 0.9, baselineM: 100 }
+  );
+  assert.equal(Terrain.compareTerrainDistributions(a, otherFootprint, 'slope').state, 'incompatible_footprint');
+  const otherScale = Terrain.analysePlanetSite(site, bGrid.grid, meta, { minCoverage: 0.9, baselineM: 200 });
+  assert.equal(Terrain.compareTerrainDistributions(a, otherScale, 'slope').state, 'incompatible_spatial_support');
+});
+
 test('terrain parser accepts a valid geographic ASCII grid and preserves dimensions', () => {
   const ascii = [
     'ncols 3',
