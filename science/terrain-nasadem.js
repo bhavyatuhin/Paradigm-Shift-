@@ -257,7 +257,7 @@
   function tileName(lat, lon) { var la = Math.floor(lat), lo = Math.floor(lon); return (la < 0 ? "s" : "n") + String(Math.abs(la)).padStart(2, "0") + (lo < 0 ? "w" : "e") + String(Math.abs(lo)).padStart(3, "0"); }
   function provenance(site, tiles, used, opts, now) {
     return { dataset: DATASET.name, datasetId: "NASADEM-HGT-V001", body: "Earth", coordinateSystem: "WGS84 geographic latitude/longitude (SRTM HGT convention)", provider: DATASET.provider, version: DATASET.version, doi: DATASET.doi, sourceUrl: DATASET.sourceUrl, spatialResolution: DATASET.resolution, crs: DATASET.crs, verticalDatum: DATASET.verticalDatum, acquisition: DATASET.acquisition, timeStart: "2000-02-11", timeEnd: "2000-02-21", importedOn: now,
-      retrieval: "user-imported file(s); nothing was fetched by this application", tilesUsed: used, numLayerLoaded: tiles.length > 0 && tiles.every(function (t) { return !!t.num; }), siteCoordinates: { lat: site.lat, lon: site.lon }, footprint: "circle, radius " + site.radiusKm + " km" + (site.radiusDefaulted ? " (default; the file gave none)" : ""),
+      retrieval: "user-imported file(s); nothing was fetched by this application", tilesUsed: used, numLayerLoaded: tiles.length > 0 && tiles.every(function (t) { return !!t.num; }), sourceFiles: tiles.filter(function (t) { return used.indexOf(t.name) !== -1; }).reduce(function (all, t) { return all.concat(t.sourceFiles || []); }, []), siteCoordinates: { lat: site.lat, lon: site.lon }, footprint: "circle, radius " + site.radiusKm + " km" + (site.radiusDefaulted ? " (default; the file gave none)" : ""),
       processing: "Nearest 1-arc-second NASADEM_HGT raster value at the site centre; this is a value in a processed DEM product, not an in-situ observation. Footprint metrics: statistics over valid sample centres inside the footprint. Slope: Horn (1981) 3 x 3 finite differences with ellipsoidal ground spacing at each row; slope is calculated at every native grid sample using the configured physical derivative baseline. The Riley-style ruggedness index uses the same scale-specific 8-neighbour stencil. Voids (-32768) and cells in tiles that are not loaded are excluded and counted, never replaced by zero.",
       minCoverage: opts && opts.minCoverage === undefined ? 0.9 : opts && opts.minCoverage, limitations: DATASET.limitations };
   }
@@ -343,7 +343,7 @@
     if (!pa.resampling || !pb.resampling || pa.resampling.method !== pb.resampling.method ||
         pa.resampling.minSourceCoverage !== pb.resampling.minSourceCoverage) return { ok: false, state: "incompatible_resampling_method", reason: "Both grids must use the same explicit area-aggregation method and source-coverage threshold before their terrain distributions are compared." };
     function hasVerifiedSourceQuality(p) {
-      if (p.body === "Earth") return p.numLayerLoaded === true && p.resampling.qualityPolicy === "NASADEM_NUM_SRTM_1_23_ONLY";
+      if (p.body === "Earth") return p.numLayerLoaded === true && p.resampling.qualityPolicy === "NASADEM_NUM_SRTM_1_23_ONLY" && Array.isArray(p.sourceFiles) && p.sourceFiles.length > 0 && p.sourceFiles.every(function (f) { return typeof f.sha256 === "string" && /^[a-f0-9]{64}$/i.test(f.sha256); });
       var mask = p.countMask, files = p.sourceFiles;
       return !!mask && Number.isFinite(mask.validFraction) && mask.validFraction > 0 &&
         Number.isFinite(mask.minimumObservationsPerBin) && Array.isArray(files) && files.length > 0 &&
