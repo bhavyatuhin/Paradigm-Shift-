@@ -45,3 +45,18 @@ The matching engine compares two observations for numerical conflict only when t
 A difference in any known support field makes the observations incomparable for conflict testing. Missing required support metadata makes comparability unknown. In either case, the engine does not average the records or select one by recency, resolution or evidence-status preference: the feature is marked `incomparable_observations`, is not scored, and cannot support a hard-constraint decision.
 
 This is a conservative alignment gate, not a complete spatial-temporal harmonization system. It does not yet establish equivalent pixel footprints, perform reprojection/resampling, normalize measurement methods semantically, aggregate time series, or propagate uncertainty through such operations. Exact coordinate equality is intentionally used rather than an invented distance tolerance. A future harmonization module must make those transformations explicit and preserve their provenance.
+
+
+## Terrain distribution comparison — first implementation
+
+The shared terrain analysis now retains empirical quantile summaries (21 equally spaced quantiles) for footprint elevation, slope and Riley-style terrain ruggedness. `compareTerrainDistributions(a, b, metric, options)` can calculate a one-dimensional empirical Wasserstein-1 distance for slope or ruggedness when both analyses are valid and have the same physical footprint radius, derivative baseline in both axes, and output sample spacing in both axes.
+
+The function returns a distance in the metric's physical unit. It does not convert that distance into a similarity score, probability or validation claim. A nonzero relative support mismatch is accepted only when the caller explicitly supplies `maxRelativeSupportMismatch`; the default is exact equality.
+
+**Important current limitation:** the existing terrain analysis still emits samples on each input grid's native spacing. NASADEM and MOLA/LOLA therefore will generally fail the output-sampling compatibility check even when their derivative baselines are similar. The comparison function is a fail-closed contract, not yet a complete common-grid resampling implementation. Proper area aggregation/anti-aliasing and matched-grid output sampling remain required before cross-product terrain distributions can be compared.
+
+## Ranking eligibility
+
+The engine now separates verified scientific rankings from preliminary scenario orderings. A candidate is included in `ranking` only when the profile status is `verified`, every scored feature has a `verified` target status, and every scored tolerance has basis `verified`. Researcher-supplied or illustrative assumptions remain visible in `scenarioRanking`, not mixed into the scientific ranking.
+
+Multiple mutually consistent observations with aligned support are not automatically reduced to one preferred record. Without an explicit aggregation model and covariance information, they remain unresolved and are not scored or used for hard constraints.
