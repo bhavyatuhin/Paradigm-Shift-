@@ -167,9 +167,11 @@
       : { x: r6(resolution), y: r6(resolution), unit: res.unit === 'deg' ? 'deg' : 'm' };
     return stable({
       body: o.body,
-      location: { latitude: loc.latitude, longitude: loc.longitude, coordinateSystem: loc.coordinateSystem },
+      location: { latitude: loc.latitude, longitude: loc.longitude, coordinateSystem: loc.coordinateSystem,
+        latitudeType: loc.latitudeType || null, longitudeDirection: loc.longitudeDirection || null },
       time: { start: time.start, end: time.end },
       spatialResolution: axes,
+      verticalDatum: o.provenance && o.provenance.verticalDatum || null,
       method: method.trim().toLowerCase()
     });
   }
