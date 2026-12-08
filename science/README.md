@@ -84,3 +84,14 @@ Common-scale Earth terrain comparison requires a paired NASADEM HGT and NUM tile
 Planetary terrain comparison requires a manifest with a positive MEGC/quality count-mask valid fraction, minimum observations per bin, and checksums for all source files. A planetary grid without this manifest can still be inspected, but it cannot pass the cross-world distribution-comparison gate.
 
 The NASADEM HGT product's merged integer elevations use the EGM96 geoid; the SRTM-only floating-point product uses the WGS84 ellipsoid. The cross-world distribution comparison therefore excludes absolute elevation and compares only scale-matched slope and TRI, while retaining each product's vertical datum in provenance. The NASADEM NUM source-class definitions are documented in the official user guide.
+
+
+## Real-data MOLA pipeline verification (2026-12-08)
+
+The GitHub Actions real-data integration workflow downloaded the PDS MEGT44N180HB and MEGC44N180HB products, converted the Olympus Mons crop, and independently reconstructed every exported grid cell from the original binary elevation and count samples. The crop contains 26,422 valid cells out of 81,920 (0.322534 valid fraction). The four source label/image files have recorded SHA-256 hashes.
+
+The common metric-grid resampler was then exercised on the real MOLA crop at 18.65°N, 226.2°E, using a 10 km footprint, 500 m output spacing and 500 m derivative baseline. With deliberately permissive 0.2 source/footprint coverage thresholds (pipeline smoke test only), 702 of 1,257 output cells were valid (0.55847), mean source-cell area coverage among accepted bins was 0.71194, and the analysis produced 203 slope and 203 TRI samples. The nearest sample at the exact site centre was void, so no centre elevation was reported.
+
+A separate diagnostic with the application's strict 0.9 thresholds returned `insufficient_coverage`: only 220 of 1,257 footprint cells were valid (0.17502), and no slope or TRI distribution was reported. This is a real source-data limitation, not a reason to lower the threshold silently. This MOLA crop/site is therefore not eligible for a strict 90%-coverage analog comparison at the tested support. The 0.2 run verifies that the resampling implementation operates on real data; it is not an analog score or validated acceptance threshold.
+
+The live NASA POWER monthly endpoint also returned HTTP 200 for a 2015–2024 test request and the production parser read all ten years. The test point at 0°N, 0°E is an API/parser validation point, not an analog candidate.
