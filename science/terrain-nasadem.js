@@ -87,9 +87,10 @@
       stride: strideX === strideY ? strideX : null, strideX: strideX, strideY: strideY, requestedBaselineM: requestedBaselineM };
     function attachScaleMetadata(prov) {
       var bx = cs.dx * strideX, by = cs.dy * strideY;
-      prov.nativeCellSizeM = { x: Math.round(cs.dx * 10) / 10, y: Math.round(cs.dy * 10) / 10, mean: Math.round((cs.dx + cs.dy) / 2 * 10) / 10 };
+      prov.nativeCellSizeM = G.nativeCellSizeM || { x: Math.round(cs.dx * 10) / 10, y: Math.round(cs.dy * 10) / 10, mean: Math.round((cs.dx + cs.dy) / 2 * 10) / 10 };
       prov.footprintRadiusM = Math.round(site.radiusKm * 1000 * 100) / 100;
-      prov.outputSampleSpacingM = { x: prov.nativeCellSizeM.x, y: prov.nativeCellSizeM.y };
+      prov.outputSampleSpacingM = G.outputSampleSpacingM || { x: prov.nativeCellSizeM.x, y: prov.nativeCellSizeM.y };
+      if (G.resampling) prov.resampling = G.resampling;
       prov.slopeBaselineCellsX = strideX;
       prov.slopeBaselineCellsY = strideY;
       prov.slopeBaselineXM = Math.round(bx * 10) / 10;
@@ -106,7 +107,8 @@
     var ry = Math.ceil(R / cs.dy) + 1, rx = Math.ceil(R / cs.dx) + 1, expected = 0, valid = 0, voids = 0, missing = 0, interp = 0, numErrors = 0, withNum = 0, numClasses = {}, zs = [], cells = [];
     for (var i = -ry; i <= ry; i++) for (var j = -rx; j <= rx; j++) {
       if (Math.hypot(i * cs.dy, j * cs.dx) > R) continue; expected++; var s = get(gi0 + i, gj0 + j);
-      if (s === undefined) { missing++; continue; } if (s.v === null) { voids++; continue; } valid++; zs.push(s.v); cells.push([i, j]); if (s.num !== null) { withNum++; var numKey = String(s.num); numClasses[numKey] = (numClasses[numKey] || 0) + 1; if (s.num === 250 || s.num === 251) interp++; if (s.num === 255) numErrors++; }
+      if (s === undefined) { missing++; continue; } if (s.v === null) { voids++; continue; } valid++; zs.push(s.v); cells.push([i, j]); if (s.numCounts) { Object.keys(s.numCounts).forEach(function (numKey) { var count = s.numCounts[numKey]; withNum += count; numClasses[numKey] = (numClasses[numKey] || 0) + count; if (numKey === '250' || numKey === '251') interp += count; if (numKey === '255') numErrors += count; }); }
+      else if (s.num !== null) { withNum++; var numKey = String(s.num); numClasses[numKey] = (numClasses[numKey] || 0) + 1; if (s.num === 250 || s.num === 251) interp++; if (s.num === 255) numErrors++; }
     }
     var slopes = [], tris = [];
     for (var q = 0; q < cells.length; q++) {
@@ -174,6 +176,79 @@
     return G;
   }
   function analysePlanetSite(site, grid, meta, opts) { return analyseGrid(site, planetGrid(grid, meta), opts); }
+  function wrapDeltaLon(d) { while (d > 180) d -= 360; while (d < -180) d += 360; return d; }
+  /*
+   * Resample an elevation grid to a common local metric grid before deriving slope/TRI.
+   * Each output cell is an area-weighted mean of source elevation cells, using rectangular
+   * overlap in a local tangent plane. This is aggregation of elevations, not nearest-neighbour
+   * interpolation. A source-coverage threshold is required to prevent voids/missing tiles
+   * from being silently filled.
+   */
+  function resampleGrid(site, source, opts) {
+    opts = opts || {};
+    var spacing = opts.outputSpacingM, minSourceCoverage = opts.minSourceCoverage === undefined ? opts.minCoverage : opts.minSourceCoverage;
+    if (!Number.isFinite(spacing) || spacing <= 0) return { ok: false, error: "outputSpacingM must be a positive physical spacing in metres." };
+    if (!Number.isFinite(minSourceCoverage) || minSourceCoverage <= 0 || minSourceCoverage > 1) return { ok: false, error: "minSourceCoverage (0, 1] must be explicitly supplied; no source-cell coverage threshold is guessed." };
+    var native = source.cellSize(site.lat), maxNative = Math.max(native.dx, native.dy);
+    if (spacing < maxNative) return { ok: false, error: "Requested output spacing " + spacing + " m is finer than the source grid's coarsest local cell dimension " + maxNative.toFixed(2) + " m. Upsampling is refused." };
+    if (Math.abs(site.lat) >= 85) return { ok: false, error: "The local equirectangular resampler is not supported within 5 degrees of a pole; use a correctly georeferenced polar stereographic DEM." };
+    var metresPerDegree = source.stepDeg > 0 ? { x: native.dx / source.stepDeg, y: native.dy / source.stepDeg } : null;
+    if (!metresPerDegree || !Number.isFinite(metresPerDegree.x) || !Number.isFinite(metresPerDegree.y) || metresPerDegree.x <= 0 || metresPerDegree.y <= 0) return { ok: false, error: "Source grid does not expose valid local metric cell dimensions." };
+    var stepLat = spacing / metresPerDegree.y, stepLon = spacing / metresPerDegree.x, cache = new Map(), targetArea = spacing * spacing, R = source.bodyRadiusM || (source.cellSize(site.lat).dy / (source.stepDeg * Math.PI / 180));
+    var rx = Math.ceil((spacing / 2 + native.dx / 2) / native.dx) + 2, ry = Math.ceil((spacing / 2 + native.dy / 2) / native.dy) + 2;
+    function sample(gi, gj) {
+      var key = gi + "," + gj;
+      if (cache.has(key)) return cache.get(key);
+      var lat = site.lat + gi * stepLat, lon = site.lon + gj * stepLon, loc = source.locate(lat, lon);
+      var sum = 0, validArea = 0, numCounts = {}, sourceCells = 0;
+      for (var di = -ry; di <= ry; di++) for (var dj = -rx; dj <= rx; dj++) {
+        var raw = source.sampler(loc.gi + di, loc.gj + dj);
+        if (raw === undefined) continue;
+        var center = source.centerOf(loc.gi + di, loc.gj + dj);
+        if (!center || !Number.isFinite(center.lat) || !Number.isFinite(center.lon)) continue;
+        var csize = source.cellSize(center.lat), dx = wrapDeltaLon(center.lon - lon) * Math.PI / 180 * R * Math.cos(site.lat * Math.PI / 180), dy = (center.lat - lat) * Math.PI / 180 * R;
+        var ox = Math.max(0, Math.min(spacing / 2, dx + csize.dx / 2) - Math.max(-spacing / 2, dx - csize.dx / 2));
+        var oy = Math.max(0, Math.min(spacing / 2, dy + csize.dy / 2) - Math.max(-spacing / 2, dy - csize.dy / 2));
+        var area = ox * oy;
+        if (area <= 0) continue;
+        sourceCells++;
+        if (raw.numCounts) Object.keys(raw.numCounts).forEach(function (k) { numCounts[k] = (numCounts[k] || 0) + raw.numCounts[k]; });
+        else if (raw.num !== null && raw.num !== undefined) numCounts[String(raw.num)] = (numCounts[String(raw.num)] || 0) + 1;
+        if (raw.v !== null && raw.v !== undefined) { sum += raw.v * area; validArea += area; }
+      }
+      var fraction = Math.min(1, validArea / targetArea);
+      var out = { v: fraction >= minSourceCoverage && validArea > 0 ? sum / validArea : null, num: null, numCounts: numCounts, sourceCoverage: fraction, sourceCells: sourceCells };
+      cache.set(key, out); return out;
+    }
+    var target = {
+      stepDeg: stepLat,
+      sampler: sample,
+      locate: function (lat, lon) { return { gi: Math.round((lat - site.lat) / stepLat), gj: Math.round(wrapDeltaLon(lon - site.lon) / stepLon) }; },
+      centerOf: function (gi, gj) { return { lat: site.lat + gi * stepLat, lon: wrapDeltaLon(site.lon + gj * stepLon) }; },
+      cellSize: function () { return { dx: spacing, dy: spacing }; },
+      hasNum: source.hasNum,
+      names: source.names,
+      nativeCellSizeM: { x: native.dx, y: native.dy, mean: (native.dx + native.dy) / 2 },
+      outputSampleSpacingM: { x: spacing, y: spacing },
+      resampling: { method: "area-weighted mean of source elevation cells by rectangular overlap in a local tangent plane", outputSpacingM: spacing, minSourceCoverage: minSourceCoverage, sourceNativeCellSizeM: { x: native.dx, y: native.dy }, sourceGrid: source.names.slice(), caveat: "Local tangent-plane approximation; geographic source cell areas vary with latitude. Source coverage is estimated from overlap area. No vertical datum transformation is performed." },
+      noData: function () { return "The source grid does not cover the requested resampled output cell."; },
+      prov: function (s, o, now) { var p = source.prov(s, o, now); p.resampling = target.resampling; return p; }
+    };
+    return { ok: true, grid: target };
+  }
+  function analyseSiteAtScale(site, tiles, opts) {
+    opts = opts || {}; var source = nasademGrid(tiles), r = resampleGrid(site, source, opts);
+    if (!r.ok) return { site: site, status: "incompatible_resolution", reasons: [r.error], coverage: null, direct: null, calculated: null, provenance: source.prov(site, opts, opts.now || null) };
+    return analyseGrid(site, r.grid, opts);
+  }
+  function analysePlanetSiteAtScale(site, grid, meta, opts) {
+    opts = opts || {}; var source;
+    try { source = planetGrid(grid, meta); } catch (e) { return { site: site, status: "invalid_source_grid", reasons: [e.message], coverage: null, direct: null, calculated: null, provenance: null }; }
+    var r = resampleGrid(site, source, opts);
+    if (!r.ok) return { site: site, status: "incompatible_resolution", reasons: [r.error], coverage: null, direct: null, calculated: null, provenance: source.prov(site, opts, opts.now || null) };
+    return analyseGrid(site, r.grid, opts);
+  }
+
   function tileName(lat, lon) { var la = Math.floor(lat), lo = Math.floor(lon); return (la < 0 ? "s" : "n") + String(Math.abs(la)).padStart(2, "0") + (lo < 0 ? "w" : "e") + String(Math.abs(lo)).padStart(3, "0"); }
   function provenance(site, tiles, used, opts, now) {
     return { dataset: DATASET.name, datasetId: "NASADEM-HGT-V001", body: "Earth", coordinateSystem: "WGS84 geographic latitude/longitude (SRTM HGT convention)", provider: DATASET.provider, version: DATASET.version, doi: DATASET.doi, sourceUrl: DATASET.sourceUrl, spatialResolution: DATASET.resolution, crs: DATASET.crs, verticalDatum: DATASET.verticalDatum, acquisition: DATASET.acquisition, timeStart: "2000-02-11", timeEnd: "2000-02-21", importedOn: now,
@@ -290,5 +365,5 @@
         outputSampleSpacingM: pa.outputSampleSpacingM, maxRelativeSupportMismatch: maxMismatch },
       interpretation: "A physical distribution distance, not a 0-1 similarity score, probability, confidence interval or analog validation. Spatial autocorrelation and unequal sample counts are not converted into independent-sample uncertainty." };
   }
-  return { compareTerrainDistributions: compareTerrainDistributions, RADII: RADII, parseAscGrid: parseAscGrid, planetGrid: planetGrid, analysePlanetSite: analysePlanetSite, analyseGrid: analyseGrid, N: N, VOID: VOID, DATASET: DATASET, ADAPTERS: ADAPTERS, METRICS: METRICS, cellSizeM: cellSizeM, parseTileName: parseTileName, parseHgt: parseHgt, parseNum: parseNum, parseSitesCsv: parseSitesCsv, analyseSite: analyseSite, tileName: tileName, registerFeatures: registerFeatures, observationsFor: observationsFor, buildProfile: buildProfile, toCSV: toCSV, toJSON: toJSON, csvTemplate: csvTemplate, _sampler: makeSampler };
+  return { compareTerrainDistributions: compareTerrainDistributions, resampleGrid: resampleGrid, analyseSiteAtScale: analyseSiteAtScale, analysePlanetSiteAtScale: analysePlanetSiteAtScale, RADII: RADII, parseAscGrid: parseAscGrid, planetGrid: planetGrid, analysePlanetSite: analysePlanetSite, analyseGrid: analyseGrid, N: N, VOID: VOID, DATASET: DATASET, ADAPTERS: ADAPTERS, METRICS: METRICS, cellSizeM: cellSizeM, parseTileName: parseTileName, parseHgt: parseHgt, parseNum: parseNum, parseSitesCsv: parseSitesCsv, analyseSite: analyseSite, tileName: tileName, registerFeatures: registerFeatures, observationsFor: observationsFor, buildProfile: buildProfile, toCSV: toCSV, toJSON: toJSON, csvTemplate: csvTemplate, _sampler: makeSampler };
 }));
