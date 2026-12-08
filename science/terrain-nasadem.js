@@ -18,7 +18,7 @@
     crs: "geographic latitude/longitude; horizontal WGS84 (as for SRTM HGT)", verticalDatum: "EGM96 geoid (integer heights of the merged void-free DEM)", acquisition: "SRTM, 2000-02-11 to 2000-02-21 (NASA Earthdata product temporal extent); NASADEM reprocessing released 2020", coverage: "land between 60 N and 56 S",
     licence: "NASA data: free for any purpose per the NASA Data and Information Policy (confirm on the product page)",
     limitations: ["SRTM is C-band radar: heights are surface heights (canopy, buildings), not bare earth.", "30 m sampling smooths terrain; steep local slopes are underestimated.", "A single 2000 snapshot: later change is not represented.", "Void filling uses other models; the NUM layer marks them (import the .num tile to quantify).", "No per-pixel vertical uncertainty is provided, so uncertainty is unknown, not zero.", "Heights are relative to a geoid, not an ellipsoid."] };
-  var ADAPTERS = [{ body: "Earth", id: "NASADEM_HGT", status: "implemented", note: "user-imported .hgt tiles (this module)" },
+  var ADAPTERS = [{ body: "Earth", id: "NASADEM_HGT + NUM", status: "implemented with strict source mask", note: "user-imported paired .hgt/.num tiles; cross-scale comparison uses only NUM classes 1–23 (SRTM source cells), excluding water and all fill/interpolation classes" },
     { body: "Mars", id: "MOLA", status: "user-imported geographic grid only", note: "MOLA MEGDR topography must be converted using its PDS label scale/offset and imported with planetocentric latitude, east-positive longitude, the product reference radius and vertical datum; no native PDS IMG loader is included" },
     { body: "Moon", id: "LOLA", status: "user-imported geographic grid only", note: "LOLA equirectangular products may be imported after label-based scaling and metadata checks; polar stereographic products for lunar polar work are not supported by this geographic-grid importer" }];
 
@@ -237,7 +237,7 @@
       outputSampleSpacingM: { x: spacing, y: spacing },
       resampling: { method: "area-weighted mean of source elevation cells by rectangular overlap in a local tangent plane", outputSpacingM: spacing, minSourceCoverage: minSourceCoverage, qualityPolicy: source.qualityClassType === "NASADEM_NUM" ? "NASADEM_NUM_SRTM_1_23_ONLY" : "product_native_quality_mask", sourceNativeCellSizeM: { x: native.dx, y: native.dy }, sourceGrid: source.names.slice(), caveat: "Local tangent-plane approximation; geographic source cell areas vary with latitude. Source coverage is estimated from overlap area. No vertical datum transformation is performed." },
       noData: function () { return "The source grid does not cover the requested resampled output cell."; },
-      prov: function (s, o, now) { var p = source.prov(s, o, now); p.resampling = target.resampling; return p; }
+      prov: function (s, o, now) { var p = source.prov(s, o, now); p.resampling = target.resampling; if (source.qualityClassType === "NASADEM_NUM") p.processing += " Strict NASADEM source-quality mask: only NUM classes 1–23 (SRTM source cells) are used in elevation aggregation. Water (0), PRISM/GDEM/NED fill classes, interpolation (250), quad-edge averaging (251), ERROR (255), and cells with missing NUM are excluded; the contributing class histogram is retained in coverage."; return p; }
     };
     return { ok: true, grid: target };
   }
