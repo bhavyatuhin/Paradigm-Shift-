@@ -474,7 +474,7 @@ test('terrain distributions compare only after physical support and footprint al
     return Terrain.parseAscGrid(ascii, { body: 'Mars', dataset: 'synthetic distribution fixture' });
   }
   const meta = makePlanetMeta('Mars', 'synthetic distribution fixture', 'TEST-DISTRIBUTION');
-  const site = { id: 'distribution', name: 'Synthetic distribution site', lat: 0, lon: 0, radiusKm: 0.2 };
+  const site = { id: 'distribution', name: 'Synthetic distribution site', lat: 0, lon: 0, radiusKm: 0.5 };
   const aGrid = plane(1), bGrid = plane(2);
   assert.equal(aGrid.ok, true, aGrid.error);
   assert.equal(bGrid.ok, true, bGrid.error);
@@ -492,7 +492,7 @@ test('terrain distributions compare only after physical support and footprint al
   assert.ok(compared.wasserstein1 > 0);
   assert.equal(compared.unit, 'deg');
   const otherFootprint = Terrain.analysePlanetSiteAtScale(
-    { ...site, radiusKm: 0.3 }, bGrid.grid, meta, opts
+    { ...site, radiusKm: 0.6 }, bGrid.grid, meta, opts
   );
   assert.equal(Terrain.compareTerrainDistributions(a, otherFootprint, 'slope').state, 'incompatible_footprint');
   const otherScale = Terrain.analysePlanetSiteAtScale(site, bGrid.grid, meta, { ...opts, baselineM: 200 });
