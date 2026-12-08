@@ -33,8 +33,22 @@ const options = {
 };
 const result = Terrain.analysePlanetSiteAtScale(site, parsed.grid, meta, options);
 
+const strictResult = Terrain.analysePlanetSiteAtScale(site, parsed.grid, meta, {
+  outputSpacingM: 500,
+  baselineM: 500,
+  minSourceCoverage: 0.9,
+  minCoverage: 0.9
+});
 const report = {
   status: result.status,
+  interpretation: "The 0.2 coverage thresholds below are a permissive pipeline smoke test, not a validated analog-comparison threshold. The 0.9 diagnostic records whether this particular real MOLA footprint supports the stricter default without relaxing it.", 
+  strict90Diagnostic: {
+    status: strictResult.status,
+    coverage: strictResult.coverage,
+    slopeSamples: strictResult.calculated && strictResult.calculated.distributions && strictResult.calculated.distributions.slope_deg ? strictResult.calculated.distributions.slope_deg.sampleCount : 0,
+    triSamples: strictResult.calculated && strictResult.calculated.distributions && strictResult.calculated.distributions.tri_m ? strictResult.calculated.distributions.tri_m.sampleCount : 0,
+    reasons: strictResult.reasons || []
+  },
   site,
   options,
   coverage: result.coverage,
@@ -76,6 +90,8 @@ console.log(JSON.stringify({
   outputSpacingM: options.outputSpacingM,
   derivativeBaselineM: options.baselineM,
   sourceCoverageThreshold: options.minSourceCoverage,
+  interpretation: "Permissive pipeline smoke test only; do not treat as an analog score or validated comparison threshold.",
+  strict90Diagnostic: report.strict90Diagnostic,
   validFootprintFraction: result.coverage.fraction,
   meanSourceCellCoverage: result.coverage.meanSourceCellCoverage,
   slopeSamples: result.calculated.distributions.slope_deg.sampleCount,
