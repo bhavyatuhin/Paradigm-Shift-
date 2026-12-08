@@ -187,14 +187,14 @@ test('matching engine separates verified rankings from preliminary scenario orde
 test('sensitivity analysis works on scenario orderings without calling them scientific rankings', () => {
   const profile = makeProfile();
   profile.features.push({
-    feature: 'precipitation_annual', role: 'required', weight: 1,
+    feature: 'aridity_index', role: 'required', weight: 1,
     weightRationale: 'Synthetic unit-test fixture only.',
-    comparison: { method: 'target_value', target: 100, unit: 'mm/yr', tolerance: { value: 50, basis: 'researcher_supplied' } },
+    comparison: { method: 'target_value', target: 1, unit: '1', tolerance: { value: 0.5, basis: 'researcher_supplied' } },
     targetStatus: 'researcher_supplied'
   });
   const candidates = [
-    { id: 'scenario-a', observations: [makeObservation(), makeObservation({ id: 'TEST.PRECIP.A.001', feature: 'precipitation_annual', measurement: { value: 100, unit: 'mm/yr', method: 'synthetic unit-test fixture' } })] },
-    { id: 'scenario-b', observations: [makeObservation({ id: 'TEST.TEMP.B.001', measurement: { value: 10, unit: 'C', method: 'synthetic unit-test fixture; 2 m air temperature' } }), makeObservation({ id: 'TEST.PRECIP.B.001', feature: 'precipitation_annual', measurement: { value: 150, unit: 'mm/yr', method: 'synthetic unit-test fixture' } })] }
+    { id: 'scenario-a', observations: [makeObservation(), makeObservation({ id: 'TEST.ARID.A.001', feature: 'aridity_index', measurement: { value: 1, unit: '1', method: 'synthetic unit-test fixture; aridity index definition held constant' } })] },
+    { id: 'scenario-b', observations: [makeObservation({ id: 'TEST.TEMP.B.001', measurement: { value: 10, unit: 'C', method: 'synthetic unit-test fixture; 2 m air temperature' } }), makeObservation({ id: 'TEST.ARID.B.001', feature: 'aridity_index', measurement: { value: 1.5, unit: '1', method: 'synthetic unit-test fixture; aridity index definition held constant' } })] }
   ];
   const result = Matching.sensitivity({ profile, candidates, options: {} });
   assert.equal(result.available, true, JSON.stringify(result));
