@@ -42,6 +42,7 @@ const report = {
   provenance: result.provenance,
   reasons: result.reasons || []
 };
+fs.writeFileSync("artifacts/mola-terrain-pipeline-report.json", JSON.stringify(report, null, 2));
 console.log(JSON.stringify(report, null, 2));
 
 if (result.status !== "ok") {
