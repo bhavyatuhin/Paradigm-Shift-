@@ -68,6 +68,9 @@ jobs:
             --min-count 1 \
             --output artifacts/mola-olympus-verification.json
 
+      - name: Verify common-grid terrain analysis on real MOLA crop
+        run: node tools/verify_mola_terrain_pipeline.js artifacts/mola-olympus-region.asc artifacts/mola-olympus-region.json
+
       - name: Upload real-data crop, provenance manifest and verification report
         uses: actions/upload-artifact@v4
         with:
