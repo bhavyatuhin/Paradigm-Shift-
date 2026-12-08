@@ -120,7 +120,8 @@
     }
     var frac = expected ? valid / expected : 0, center = G.centerOf(gi0, gj0); res.coverage = { expected: expected, valid: valid, voidCells: voids, missingTileCells: missing, fraction: frac, slopeCells: slopes.length, slopeFraction: expected ? slopes.length / expected : 0, interpolatedFraction: withNum > numErrors ? interp / (withNum - numErrors) : null, numErrorCells: numErrors, numErrorFraction: withNum ? numErrors / withNum : null, numClassCounts: numClasses, minRequired: minCov,
       meanSourceCellCoverage: sourceCoverageSamples.length ? sourceCoverageSamples.reduce(function (a, b) { return a + b; }, 0) / sourceCoverageSamples.length : null,
-      minSourceCellCoverage: sourceCoverageSamples.length ? Math.min.apply(null, sourceCoverageSamples) : null, resampledOutputCells: sourceCoverageSamples.length };
+      minSourceCellCoverage: sourceCoverageSamples.length ? Math.min.apply(null, sourceCoverageSamples) : null, resampledOutputCells: sourceCoverageSamples.length,
+      numClassCountSemantics: G.resampling ? "Contributing source-cell overlaps within valid output bins; a source pixel crossing bin boundaries can contribute to multiple bins." : "Native source-pixel class counts." };
     res.provenance = G.prov(site, opts, now); attachScaleMetadata(res.provenance);
     if (c0.v === null) res.reasons.push("The sample nearest the site centre is a void (no value); no centre elevation is reported.");
     if (numErrors > 0) res.reasons.push("The NASADEM NUM layer marks " + numErrors + " sampled cell(s) as ERROR (255). Their DEM values are retained as supplied, but the NUM quality flag is reported separately and is not counted as interpolation.");
@@ -376,7 +377,8 @@
       wasserstein1: w1, medianDifference: db.values[medianIndex] - da.values[medianIndex],
       sampleCounts: [da.sampleCount, db.sampleCount], bodies: [pa.body || null, pb.body || null], sourceDatasets: [pa.datasetId || pa.dataset || null, pb.datasetId || pb.dataset || null], footprintRadiusM: pa.footprintRadiusM,
       support: { derivativeBaselineXM: pa.slopeBaselineXM, derivativeBaselineYM: pa.slopeBaselineYM,
-        outputSampleSpacingM: pa.outputSampleSpacingM, maxRelativeSupportMismatch: maxMismatch },
+        outputSampleSpacingM: pa.outputSampleSpacingM, maxRelativeSupportMismatch: maxMismatch,
+        sourceQualityPolicies: [pa.resampling.qualityPolicy, pb.resampling.qualityPolicy] },
       interpretation: "A physical distribution distance, not a 0-1 similarity score, probability, confidence interval or analog validation. Spatial autocorrelation and unequal sample counts are not converted into independent-sample uncertainty." };
   }
   return { compareTerrainDistributions: compareTerrainDistributions, resampleGrid: resampleGrid, analyseSiteAtScale: analyseSiteAtScale, analysePlanetSiteAtScale: analysePlanetSiteAtScale, RADII: RADII, parseAscGrid: parseAscGrid, planetGrid: planetGrid, analysePlanetSite: analysePlanetSite, analyseGrid: analyseGrid, N: N, VOID: VOID, DATASET: DATASET, ADAPTERS: ADAPTERS, METRICS: METRICS, cellSizeM: cellSizeM, parseTileName: parseTileName, parseHgt: parseHgt, parseNum: parseNum, parseSitesCsv: parseSitesCsv, analyseSite: analyseSite, tileName: tileName, registerFeatures: registerFeatures, observationsFor: observationsFor, buildProfile: buildProfile, toCSV: toCSV, toJSON: toJSON, csvTemplate: csvTemplate, _sampler: makeSampler };
