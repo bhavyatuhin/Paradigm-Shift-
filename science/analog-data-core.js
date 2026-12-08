@@ -328,6 +328,15 @@
     } else if (!isObj(obs.spatialResolution) || !isNum(obs.spatialResolution.value) || obs.spatialResolution.value <= 0 ||
       RESOLUTION_UNITS.indexOf(obs.spatialResolution.unit) === -1) {
       err('INVALID_RESOLUTION', 'spatialResolution', 'spatialResolution must be {value > 0, unit in ' + RESOLUTION_UNITS.join('/') + '}.');
+    } else if (!isNil(obs.spatialResolution.axisValues)) {
+      var av = obs.spatialResolution.axisValues, axesValid = isObj(av) &&
+        (obs.spatialResolution.unit === 'deg'
+          ? isNum(av.latitude) && av.latitude > 0 && isNum(av.longitude) && av.longitude > 0
+          : isNum(av.x) && av.x > 0 && isNum(av.y) && av.y > 0);
+      if (!axesValid) err('INVALID_RESOLUTION_AXES', 'spatialResolution.axisValues',
+        obs.spatialResolution.unit === 'deg'
+          ? 'Angular axisValues must provide positive latitude and longitude increments in degrees.'
+          : 'Linear axisValues must provide positive x and y increments in the stated unit.');
     }
 
     // --- dataStatus + synthetic labelling
