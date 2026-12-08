@@ -288,3 +288,10 @@ These changes do **not** close the major terrain gap: output samples remain on e
 - Real-data discovery now compares imported planetary reference terrain against candidate NASADEM terrain using slope/TRI Wasserstein-1 distances when footprint, output spacing, derivative baseline and resampling policy match. These are physical distances, not a combined analog rank.
 
 **Remaining high-priority limitations:** the common-grid terrain route still needs live MOLA/LOLA + NASADEM end-to-end verification on real tiles, including mask/void behaviour and actual achieved grid support. The local tangent-plane resampler is not a polar solution. LOLA polar stereographic products remain unsupported. No verified Mars climate target product or global geologic/mineralogical/atmospheric analog dataset is integrated. A scientifically validated overall planetary analog rank is therefore still unavailable.
+
+
+## 11. Source-quality and checksum requirements
+
+- Cross-scale NASADEM analysis now requires paired HGT + NUM tiles and SHA-256 hashes for both. The common-grid resampler includes only NUM 1–23 SRTM-source pixels; water, all auxiliary DEM fills, interpolation, quad-edge averaging, ERROR and unknown classes are excluded from the elevation aggregation.
+- Planetary cross-world terrain comparison requires a checksum-backed source manifest and a positive observation-count mask (MEGC for MOLA). A user-imported DEM without this provenance can be analysed descriptively but cannot enter the distribution comparison.
+- The output records the common grid, source-cell coverage, quality policy, source hashes, body, coordinate conventions and vertical datum. Absolute elevation is not compared between bodies.
