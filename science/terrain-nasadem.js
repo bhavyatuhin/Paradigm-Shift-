@@ -285,8 +285,8 @@
       var method;
       if (key === "center_elevation_m") method = "nearest raster-cell value from " + p.dataset + "; this is a value in a processed DEM product, not an in-situ point observation";
       else if (key === "mean_slope_deg" || key === "slope_sd_deg") method = "Horn 3x3 slope statistics from " + p.dataset + "; derivative baseline " + p.slopeBaselineXM + " m east-west by " + p.slopeBaselineYM + " m north-south; native output sampling " + (p.outputSampleSpacingM && p.outputSampleSpacingM.mean) + " m";
-      else if (key === "mean_tri_m") method = "Riley-style 8-neighbour terrain ruggedness at a scale-specific stencil: " + p.slopeBaselineXM + " m east-west by " + p.slopeBaselineYM + " m north-south; source " + p.dataset;
-      else method = metric.label + " calculated from " + p.dataset + " samples over " + p.footprint;
+      else if (key === "mean_tri_m") method = "Riley-style 8-neighbour terrain ruggedness at a scale-specific stencil: " + p.slopeBaselineXM + " m east-west by " + p.slopeBaselineYM + " m north-south; output sampling " + (p.outputSampleSpacingM && p.outputSampleSpacingM.x) + " m; source " + p.dataset;
+      else method = metric.label + " calculated from " + p.dataset + " samples over " + p.footprint + "; output sampling " + (p.outputSampleSpacingM && p.outputSampleSpacingM.x) + " m east-west by " + (p.outputSampleSpacingM && p.outputSampleSpacingM.y) + " m north-south";
       var observation = {
         id: sourceId + "." + siteId + "." + metric.feature,
         body: body,
