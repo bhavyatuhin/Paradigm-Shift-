@@ -1871,7 +1871,7 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
   const demoNote = () => (window.EAEReal && EAEReal.mode() === "real") ? "Real-data mode: mean air temperature and precipitation come from NASA POWER climatology (a reanalysis, not station or satellite measurements). The reference, targets, tolerances and weights are illustrative, and 9 of the 11 features are not evaluated." : (window.EAEReal && EAEReal.mode() === "fixture") ? "TEST FIXTURE: synthetic values, not real data." : AW.opts.allowSynthetic ? "Demonstration mode: the website's candidate values are simulated. The engine scores them only because you allowed it, and every result is labelled preliminary and illustrative." : "Demonstration mode is OFF: the engine treats simulated values as non-evidence, so nothing can be scored. This is the honest result for simulated data.";
 
   /* ---------- data: site scan -> observations -> engine ---------- */
-  function defaultProfileId() { if (window.EAEVs) return "current-reference"; if (window.EAEReal && EAEReal.mode() !== "simulated") return "mars-cold-arid-climate-real"; return ref().target === "Moon" ? "moon-south-pole-terrain-illumination" : "mars-cold-terrain-demo"; }
+  function defaultProfileId() { if (window.EAEVs) return "current-reference"; if (window.EAEReal && EAEReal.mode() !== "simulated") return "mars-cold-arid-terrain-ops"; return ref().target === "Moon" ? "moon-south-pole-terrain-illumination" : "mars-cold-terrain-demo"; }
   function build() {
     AW.cands = st.S.points.slice(0, AW.N).map((p) => {
       const d = EAE.dossier(p.id);
@@ -2592,15 +2592,7 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
   /* ---- core extension (runtime, additive) ---- */
   if (!Core.FEATURE_DEFS.precipitation_annual) Core.FEATURE_DEFS.precipitation_annual = { description: "Annual precipitation as a depth of water per year", canonicalUnit: "mm/yr", units: { "mm/yr": { factor: 1, offset: 0, linear: true, rule: "identity" }, "mm/day": { factor: 365.25, offset: 0, linear: true, rule: "mm/yr = mm/day * 365.25" }, "m/yr": { factor: 1000, offset: 0, linear: true, rule: "mm/yr = m/yr * 1000" } }, range: [0, Infinity], incompatibleUnits: {} };
 
-  /* ---- profile for this dataset (illustrative template: targets/tolerances are NOT verified requirements) ---- */
-  if (!PR.get("mars-cold-arid-climate-real")) PR.PROFILES.unshift({
-    profileId: "mars-cold-arid-climate-real", version: "0.1.0", status: "illustrative_template", body: "Mars", title: "Mars: cold and arid climate (template for the real climate dataset)",
-    missionContext: "Climatic screening only. No mission is represented.", researchQuestion: "Which Earth regions have a cold, dry climate closest to documented Mars values, as a first screen? Climate is one aspect of an analog, not an analog.", intendedApplication: "Screening for further study.",
-    features: [
-      { feature: "temperature_mean", role: "required", weight: 3, weightRationale: "Illustrative: temperature drives cold-soak and thermal-cycling behaviour.", comparison: { method: "target_value", target: 214, unit: "K", tolerance: { value: 30, unit: "K", basis: "illustrative" } }, targetStatus: "reported", targetSource: { name: "NASA NSSDCA Mars Fact Sheet (average temperature about 214 K); confirm on the canonical page", url: NSSDCA }, alternatives: [{ value: 220, unit: "K", name: "NASA JPL Mars at a glance (about -53 C)", url: JPL }], whyItMatters: "Cold-regime operation.", caveat: "Earth value is 2 m air temperature from a reanalysis; Mars values are surface or near-surface averages. Not the same quantity." },
-      { feature: "precipitation_annual", role: "required", weight: 2, weightRationale: "Illustrative: present-day Mars has no liquid precipitation.", comparison: { method: "max", target: 0, unit: "mm/yr", tolerance: { value: 250, unit: "mm/yr", basis: "illustrative" } }, targetStatus: "illustrative", targetSource: { name: "Analog-design choice: a target of no precipitation; the 250 mm/yr tolerance is a placeholder", url: null }, whyItMatters: "Dryness limits liquid water and biology.", caveat: "Reanalysis precipitation is uncertain in deserts and polar regions." }],
-    hardConstraints: [], minimumEvidence: { minWeightedCoverage: 0.6, minScoredFeatures: 2, requireAllRequired: true }, missingDataPolicy: { policy: "not_scored_report_coverage", description: "A feature without usable data is not scored (never zero)." },
-    caveats: ["Two climatic features cannot characterise a Mars analog: terrain, geology, atmosphere and radiation are not assessed."], references: [{ name: "NASA NSSDCA Mars Fact Sheet", url: NSSDCA }] });
+  /* No Mars climate profile is registered: the project has no matched, traceable planetary climate dataset. */
 
   /* ---- validation of the file ---- */
   function validateFile(f, allowFixture) {
@@ -2641,7 +2633,7 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
       this.configOverrides = { schema: E.schemaList().map((s) => ({ ...s, essential: s.id === "aridity" })), knownRadiusKm: 500 };
       for (const raw of file.cells) { const c = normalize(raw, file.dataset, this.rejected); if (!c) continue; if (seen.has(c.id)) { this.rejected.push({ id: c.id, reason: "duplicate cell id" }); continue; } seen.add(c.id); this.cells.push(c); }
       this.byId = new Map(this.cells.map((c) => [c.id, c]));
-      this._refs = [{ id: "ref-mars-climate-documented-v1", target: "Mars", name: "Mars cold-dry climate reference (documented values)", provenance: "DOCUMENTED", analogyLimits: limits.Mars || [], profile: { tempMean: { target: -59, tolerance: 0.35, importance: 1 }, aridity: { target: 1, tolerance: 0.3, importance: 1 } } },
+      this._refs = [{ id: "ref-mars-climate-unavailable", target: "Mars", name: "Mars climate reference (unavailable for cross-world scoring)", provenance: "UNAVAILABLE", analogyLimits: (limits.Mars || []).concat(["No matched planetary climate dataset with compatible measurands, time support and spatial support is integrated."]), profile: {} },
         { id: "ref-moon-unavailable", target: "Moon", name: "Moon (no real-data reference in this build)", provenance: "UNAVAILABLE", analogyLimits: limits.Moon || [], profile: {} }];
     }
     async getCandidates() { return this.cells; } async getReferences(t) { return this._refs.filter((r) => !t || r.target === t); } async getKnownAnalogs() { return knownList(); } knownList() { return knownList(); }
@@ -2705,61 +2697,46 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
   const fx = (v, n = 2) => (v === null || v === undefined ? "n/a" : Number(v).toFixed(n)), STAT = { ranked: "ranked", preliminary: "preliminary", excluded: "excluded", insufficient_evidence: "insufficient evidence" };
   const empty = (m) => h("div", { class: "ewempty" }, h("p", { text: m }));
   const dl = (name, text) => { const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "application/json" })), download: name }); document.body.appendChild(a); a.click(); a.remove(); };
-  let cache = null;
-  function fullAnalysis() {   // whole real grid under the real profile; cached per loaded dataset
-    const S = R.state(); if (cache && cache.key === S.report) return cache;
-    const profile = JSON.parse(JSON.stringify(PR.get("mars-cold-arid-climate-real"))), cands = [];
-    for (const [id] of S.raw) { const c = S.provider.byId.get(id); cands.push({ id, name: c.name, location: { latitude: c.lat, longitude: c.lon }, observations: R.adapter(id, c.lat, c.lon, []) }); }
-    const analysis = M.evaluate({ profile, candidates: cands, options: { allowSynthetic: R.mode() === "fixture" } });
-    cache = { key: S.report, analysis, profile }; return cache;
-  }
   const nearest = (lat, lon) => { let b = null; EAE.known.forEach((k) => { const d = hav(lat, lon, k.lat, k.lon); if (!b || d < b.d) b = { k, d }; }); return b; };
 
   /* ---------- 3. benchmark ---------- */
   function bench() {
-    const w = h("div"); w.append(h("h3", { class: "ewh3", text: "Benchmark: where do NASA-named analog sites land in this screen?" }));
-    if (R.mode() === "simulated") { w.append(empty("The benchmark needs a loaded real dataset (Data source, left panel). The simulated grid cannot be benchmarked: its values were never measured, so a rank would mean nothing.")); return w; }
-    const { analysis } = fullAnalysis(), total = analysis.ranking.length, rankOf = new Map(analysis.ranking.map((r) => [r.candidateId, r.rank])), res = new Map(analysis.results.map((r) => [r.candidateId, r]));
-    const sites = R.sites(), rows = [...sites.analogs.filter((a) => /Mars/.test(a.relevance)).map((a) => ({ ...a, kind: "NASA-named Mars analog" })), ...sites.controls.map((c) => ({ ...c, kind: "team-chosen control" }))].map((s) => {
-      const c = R.cellAt(s.lat, s.lon), r = c && res.get(c.id), rk = c && rankOf.get(c.id), pct = rk ? Math.round((1 - (rk - 1) / total) * 1000) / 10 : null;
-      return { ...s, cell: c && c.id, status: r ? r.status : "no cell in the dataset", sim: r && r.similarity.value, rk, pct, tc: r && r.features.find((f) => f.feature === "temperature_mean"), pc: r && r.features.find((f) => f.feature === "precipitation_annual") };
-    });
-    w.append(h("p", { class: "def", text: `${total} grid cells were scored under the profile "${analysis.profile.title}" (an illustrative template). Percentile 100 = best of ${total}. ${R.mode() === "fixture" ? "TEST FIXTURE: these numbers are not real." : ""}` }));
-    const W = 720, H = 70 + rows.length * 22, x = (p) => 200 + p * (W - 230) / 100, c = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "ch", role: "img", "aria-label": "Percentile of each benchmark site among all scored grid cells" });
-    c.append(sv("text", { x: 200 + (W - 230) / 2, y: 14, "text-anchor": "middle", class: "ax", text: "Percentile among all scored cells (right = closer to the Mars climate profile)" }));
-    [0, 25, 50, 75, 100].forEach((t) => c.append(sv("line", { x1: x(t), y1: 22, x2: x(t), y2: H - 26, class: "gr" }), sv("text", { x: x(t), y: H - 10, "text-anchor": "middle", class: "tk", text: t })));
-    rows.forEach((r, i) => { const y = 36 + i * 22; c.append(sv("text", { x: 194, y: y + 4, "text-anchor": "end", class: "tk t", text: r.name.replace(/ \(team-chosen.*\)/, "").slice(0, 34) })); if (r.pct !== null) { const d = sv("circle", { cx: x(r.pct), cy: y, r: 6, class: r.kind.startsWith("team") ? "dot" : "mk ok" }); d.append(sv("title", { text: `${r.name}: percentile ${r.pct}` })); c.append(d); } else c.append(sv("text", { x: 204, y: y + 4, class: "tk", text: "not scored: " + r.status })); });
-    w.append(c, h("div", { class: "ewtw" }, h("table", { class: "ewt" }, h("thead", null, h("tr", null, ["Site", "Kind", "Cell", "Status", "Similarity", "Rank / total", "Percentile", "Temp closeness", "Precip closeness"].map((t) => h("th", { text: t })))),
-      h("tbody", null, rows.map((r) => h("tr", null, [r.name.replace(/ \(team-chosen.*\)/, ""), r.kind, r.cell || "none", STAT[r.status] || r.status, fx(r.sim, 3), r.rk ? `${r.rk} / ${total}` : "n/a", r.pct === null ? "n/a" : r.pct, r.tc ? fx(r.tc.closeness) : "n/a", r.pc ? fx(r.pc.closeness) : "n/a"].map((v) => h("td", { text: String(v) }))))))));
-    const ctl = rows.filter((r) => r.expect && r.pct !== null), ok = ctl.filter((r) => (r.expect === "high" ? r.pct >= 90 : r.pct <= 50)), an = rows.filter((r) => !r.expect && r.pct !== null).map((r) => r.pct).sort((a, b) => a - b);
-    w.append(h("p", { class: "tx", text: `Result: ${ok.length} of ${ctl.length} sanity-check controls behaved as expected (antarctic plateau at or above the 90th percentile, wet basins at or below the 50th). The NASA-named Mars analog cells have a median percentile of ${an.length ? an[Math.floor(an.length / 2)] : "n/a"} (range ${an.length ? an[0] + " to " + an[an.length - 1] : "n/a"}).` }));
-    w.append(h("p", { class: "def", text: "How to read it: NASA chose these sites for specific aspects (for example hyper-aridity, salts or terrain), not for a cold annual mean. A low percentile here shows what a two-feature climate screen misses; it is not a verdict on the site. Controls and site coordinates are approximate and chosen by this team. The benchmark checks the method's face validity only." }));
+    const w = h("div");
+    w.append(h("h3", { class: "ewh3", text: "Benchmark: evidence from known analog locations" }));
+    if (R.mode() === "simulated") { w.append(empty("This view requires imported real Earth data. The simulated grid cannot be benchmarked as scientific evidence.")); return w; }
+    w.append(empty("No cross-world climate benchmark is scientifically available yet. The integrated Earth data are MERRA-2/POWER reanalysis, while the project does not contain a matched, traceable Mars climate reference with compatible measurands, temporal support and spatial support. Known analog locations can be shown as an inventory, but they cannot be ranked against an invented Mars temperature or precipitation target. The old climate-only ranking has been removed."));
     return w;
   }
 
   /* ---------- 4. shortlist ---------- */
   function shortlist() {
-    const w = h("div"), sim = R.mode() === "simulated";
+    const w = h("div");
     w.append(h("h3", { class: "ewh3", text: "Shortlist: candidates outside the current known-analog set" }));
-    const a = sim ? EV.analysis() : fullAnalysis().analysis; if (!a || !a.ok) { w.append(empty("Run a scan first.")); return w; }
+    if (R.mode() !== "simulated") {
+      w.append(empty("A real-data cross-world shortlist is not available yet. There is no verified planetary reference profile with compatible measurements, and an Earth climate-only score cannot establish planetary analog similarity. The known-analog inventory remains contextual, not a ranking target."));
+      return w;
+    }
+    const a = EV.analysis();
+    if (!a || !a.ok) { w.append(empty("Run a scan first.")); return w; }
     const pool = a.results.filter((r) => (r.status === "ranked" || r.status === "preliminary") && r.location), far = pool.map((r) => ({ r, n: nearest(r.location.latitude, r.location.longitude) })).filter((x) => x.n && x.n.d > 500).sort((p, q) => q.r.similarity.value - p.r.similarity.value).slice(0, 8);
-    w.append(h("p", { class: "def", text: `${sim ? "SIMULATED data: this shows the mechanism, not real sites. " : R.mode() === "fixture" ? "TEST FIXTURE, not real data. " : ""}Candidates more than 500 km from every entry in the ${EAE.known.length}-site known-analog list, ranked by closeness under the active profile. "Outside the set" is relative to that small list only. It is not a claim that anything is new or unstudied.` }));
+    w.append(h("p", { class: "def", text: "SIMULATED data: this shows the mechanism, not real sites. Candidates more than 500 km from every entry in the " + EAE.known.length + "-site known-analog list, ordered by closeness under the illustrative demo profile. It is not a claim that anything is new or unstudied." }));
     if (!far.length) { w.append(empty("No scored candidate lies outside the known-analog radius.")); return w; }
     far.forEach(({ r, n }, i) => {
-      const f = (name) => r.features.find((x) => x.feature === name && x.state === "scored"), vals = r.features.filter((x) => x.state === "scored").map((x) => `${x.feature}: ${x.observation.original.value} ${x.observation.original.unit} (closeness ${x.closeness})`);
-      const miss = r.evidenceCoverage.missing.map((m) => `${m.feature} (${m.state.replace(/_/g, " ")})`);
+      const vals = r.features.filter((x) => x.state === "scored").map((x) => x.feature + ": " + x.observation.original.value + " " + x.observation.original.unit + " (closeness " + x.closeness + ")");
+      const miss = r.evidenceCoverage.missing.map((m) => m.feature + " (" + m.state.replace(/_/g, " ") + ")");
       const sel = h("button", { class: "btn g", type: "button", text: "Select everywhere" }); sel.onclick = () => { choose(r.candidateId); openCard(); };
       const gr = h("button", { class: "btn g", type: "button", text: "Measurement graphs" }); gr.onclick = () => { choose(r.candidateId); EV.open("measure"); };
-      const gv = window.EAEMap ? h("button", { class: "btn g", type: "button", text: "Ground view" }) : null; if (gv) gv.onclick = () => { EV.close(); EAEMap.openGround(r.candidateId); };
-      w.append(h("div", { class: "ewfeat" }, h("p", null, h("b", { text: `${i + 1}. ${r.name} ` }), h("span", { class: "tag s-" + r.status, text: STAT[r.status] }), h("span", { class: "mono", text: `  similarity ${fx(r.similarity.value, 3)} · coverage ${Math.round(r.evidenceCoverage.weighted * 100)}% · data quality ${r.dataQuality.level}` })),
-        h("p", { class: "def", text: `Nearest known analog: ${n.k.name}, ${Math.round(n.d).toLocaleString("en-US")} km away. Values: ${vals.join("; ") || "none"}.` }),
-        h("p", { class: "def", text: `Evidence still missing: ${miss.join(", ") || "none among profile features"}; plus the 9 environmental features not evaluated in this build.` }),
-        h("p", { class: "def", text: `Why this might be wrong: ${r.whyMightBeWrong.filter((x) => x.severity !== "info").slice(0, 3).map((x) => x.text).join(" ") || r.whyMightBeWrong[0].text}` }),
+      const gv = window.EAEMap ? h("button", { class: "btn g", type: "button", text: "Ground view" }) : null; if (gv) gv.onclick = () => { choose(r.candidateId); EV.close(); EAEMap.openGround(r.candidateId); };
+      w.append(h("div", { class: "ewfeat" }, h("p", null, h("b", { text: (i + 1) + ". " + r.name + " " }), h("span", { class: "tag s-" + r.status, text: STAT[r.status] }), h("span", { class: "mono", text: " similarity " + fx(r.similarity.value, 3) + " · coverage " + Math.round(r.evidenceCoverage.weighted * 100) + "% · data quality " + r.dataQuality.level })),
+        h("p", { class: "def", text: "Nearest known analog: " + n.k.name + ", " + Math.round(n.d).toLocaleString("en-US") + " km away. Values: " + (vals.join("; ") || "none") + "." }),
+        h("p", { class: "def", text: "Evidence still missing: " + (miss.join(", ") || "none among profile features") + "; plus environmental properties not evaluated in this demo." }),
+        h("p", { class: "def", text: "This is a demonstration shortlist using simulated values, not a real-site discovery." }),
         h("div", { class: "ewact" }, sel, gr, gv)));
     });
-    const ex = h("button", { class: "btn g", type: "button", text: "Download shortlist (JSON)" }); ex.onclick = () => dl("analog-shortlist.json", JSON.stringify({ note: "Candidates outside the current known-analog set; not a discovery claim.", mode: R.mode(), fingerprint: a.inputFingerprint, profile: a.profile.id, candidates: far.map(({ r, n }) => ({ id: r.candidateId, name: r.name, status: r.status, similarity: r.similarity.value, coverage: r.evidenceCoverage.weighted, nearestKnown: n.k.name, nearestKnownKm: Math.round(n.d), provenance: r.provenance })) }, null, 1));
+    const ex = h("button", { class: "btn g", type: "button", text: "Download shortlist (JSON)" }); ex.onclick = () => dl("analog-shortlist.json", JSON.stringify({ note: "Demonstration shortlist from simulated data only; not a discovery claim.", mode: R.mode(), fingerprint: a.inputFingerprint, profile: a.profile.id, candidates: far.map(({ r, n }) => ({ id: r.candidateId, name: r.name, status: r.status, similarity: r.similarity.value, coverage: r.evidenceCoverage.weighted, nearestKnown: n.k.name, nearestKnownKm: Math.round(n.d), provenance: r.provenance })) }, null, 1));
     w.append(h("div", { class: "ewact" }, ex)); return w;
   }
+
   TABS.splice(TABS.length - 1, 0, ["bench", "Benchmark", bench], ["short", "Shortlist", shortlist]);
 })();
 </script><script>/* MAP TOOLS (Board 1). Adds to the existing map view without changing it:
