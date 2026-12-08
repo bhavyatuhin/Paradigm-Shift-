@@ -49,7 +49,7 @@
   function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
   function clone(x) { return x === undefined ? undefined : JSON.parse(JSON.stringify(x)); }
   function r6(x) { return isNum(x) ? Math.round(x * 1e6) / 1e6 : x; }
-  var TERRAIN_FEATURES = ['center_elevation_m', 'mean_elevation', 'elevation_range', 'slope', 'slope_sd', 'ruggedness'];
+  var TERRAIN_FEATURES = ['elevation', 'elevation_mean', 'elevation_range', 'slope', 'slope_variability', 'terrain_ruggedness_index'];
   function hasSha256Files(files) {
     return Array.isArray(files) && files.length > 0 && files.every(function (f) {
       return f && typeof f.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(f.sha256);
