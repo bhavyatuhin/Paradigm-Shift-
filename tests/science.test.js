@@ -335,6 +335,35 @@ test('Mars climate templates refuse Earth-to-Mars temperature and aridity scorin
   }
 });
 
+test('anisotropic angular grid resolution is validated and included in support identity', () => {
+  const valid = makeObservation({
+    spatialResolution: { value: 0.5, unit: 'deg', axisValues: { latitude: 0.5, longitude: 0.625 } }
+  });
+  assert.equal(Core.validateObservation(valid).status, 'valid');
+  const invalid = makeObservation({
+    spatialResolution: { value: 0.5, unit: 'deg', axisValues: { latitude: 0.5 } }
+  });
+  assert.equal(Core.validateObservation(invalid).status, 'invalid');
+  assert.ok(Core.validateObservation(invalid).errors.some((e) => e.code === 'INVALID_RESOLUTION_AXES'));
+
+  const profile = makeProfile();
+  const a = makeObservation({
+    spatialResolution: { value: 0.5, unit: 'deg', axisValues: { latitude: 0.5, longitude: 0.625 } },
+    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'C' }
+  });
+  const b = makeObservation({
+    id: 'TEST.AXES.002',
+    spatialResolution: { value: 0.5, unit: 'deg', axisValues: { latitude: 0.5, longitude: 0.5 } },
+    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'C' }
+  });
+  const result = Matching.evaluate({
+    profile,
+    candidates: [{ id: 'different-angular-grid', observations: [a, b] }],
+    options: {}
+  });
+  assert.equal(result.results[0].features[0].state, 'incomparable_observations');
+});
+
 test('matching engine only tests conflicts for observations with identical declared support', () => {
   const profile = makeProfile();
   const base = makeObservation({ uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'K' } });
