@@ -11,8 +11,11 @@ test('all inline application scripts parse without syntax errors', () => {
   let checked = 0;
   scripts.forEach((match, index) => {
     if (/\bsrc\s*=/.test(match[1]) || !match[2].trim()) return;
-    assert.doesNotThrow(() => new vm.Script(match[2], { filename: 'index.html#script-' + index }),
-      'inline script ' + index + ' must parse');
+    try {
+      new vm.Script(match[2], { filename: 'index.html#script-' + index });
+    } catch (error) {
+      throw new Error('inline script ' + index + ' must parse: ' + error.stack);
+    }
     checked++;
   });
   assert.ok(checked >= 10, 'expected to parse the application script blocks');
