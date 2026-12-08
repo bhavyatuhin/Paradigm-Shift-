@@ -189,7 +189,7 @@
       var c = Unc.consistent({ value: chosen.measurement.value, uncertainty: chosen.uncertainty }, { value: o.measurement.value, uncertainty: o.uncertainty }, 2);
       return c.consistent === 'unknown' ? 'unknown' : (c.consistent ? 'false' : 'true');
     });
-    return { conflict: res.indexOf('true') !== -1 ? true : (res.indexOf('unknown') !== -1 ? 'consistency_unknown' : false), among: among };
+    return { conflict: res.indexOf('true') !== -1 ? true : (res.indexOf('unknown') !== -1 ? 'consistency_unknown' : 'replicates_consistent'), among: among };
   }
 
   /* ---------------------------------------------------------------- hard constraints */
@@ -203,12 +203,14 @@
       out.conflictingObservationIds = cf.among;
       return out;
     }
-    if (cf.conflict === 'incomparable' || cf.conflict === 'support_unknown' || cf.conflict === 'consistency_unknown') {
+    if (cf.conflict === 'incomparable' || cf.conflict === 'support_unknown' || cf.conflict === 'consistency_unknown' || cf.conflict === 'replicates_consistent') {
       out.reason = cf.conflict === 'incomparable'
         ? 'Multiple observations of ' + h.feature + ' have different temporal or spatial support / measurement definitions. They are not aggregated or selected; the constraint is not assessed.'
         : cf.conflict === 'support_unknown'
           ? 'Multiple observations of ' + h.feature + ' lack complete support metadata, so comparability cannot be established. The constraint is not assessed.'
-          : 'Multiple aligned observations of ' + h.feature + ' cannot be checked for consistency because uncertainty is unavailable. The constraint is not assessed.';
+          : cf.conflict === 'replicates_consistent'
+            ? 'Multiple aligned observations of ' + h.feature + ' are mutually consistent, but no declared aggregation model or covariance information is available. The constraint is not assessed against an arbitrarily selected record.'
+            : 'Multiple aligned observations of ' + h.feature + ' cannot be checked for consistency because uncertainty is unavailable. The constraint is not assessed.';
       out.observationIds = cf.among;
       return out;
     }
@@ -294,14 +296,18 @@
         original: chosen.measurement.original || { value: chosen.measurement.value, unit: chosen.measurement.unit }, value: r6(chosen.measurement.value), unit: chosen.measurement.unit, conversion: chosen.measurement.conversion || null };
       if (list.length > 1) rec.alternatives = list.filter(function (o) { return o !== chosen; }).map(function (o) { return o.id; }).sort();
       if (cf.conflict === true) { rec.state = 'conflict'; rec.reason = 'Observations disagree beyond their stated uncertainties (' + cf.among.join(', ') + '). They are not averaged; the feature is unresolved and not scored.'; features.push(rec); return; }
-      if (cf.conflict === 'incomparable' || cf.conflict === 'support_unknown') {
+      if (cf.conflict === 'incomparable' || cf.conflict === 'support_unknown' || cf.conflict === 'replicates_consistent') {
         rec.state = 'incomparable_observations';
         rec.reason = cf.conflict === 'incomparable'
           ? 'Observations have different time periods, spatial support or measurement definitions. No aggregation or arbitrary selection is performed.'
-          : 'Multiple observations lack the metadata needed to establish common support. No aggregation or arbitrary selection is performed.';
+          : cf.conflict === 'support_unknown'
+            ? 'Multiple observations lack the metadata needed to establish common support. No aggregation or arbitrary selection is performed.'
+            : 'Observations share declared support and are mutually consistent, but no aggregation model or covariance information is supplied. No record is selected or scored.';
+        delete rec.observation;
+        delete rec.alternatives;
         rec.observationIds = cf.among;
         rec.supportGroups = cf.supportGroups === undefined ? null : cf.supportGroups;
-        rec.flags.push(cf.conflict === 'incomparable' ? 'observation_support_differs' : 'observation_support_unknown');
+        rec.flags.push(cf.conflict === 'incomparable' ? 'observation_support_differs' : (cf.conflict === 'support_unknown' ? 'observation_support_unknown' : 'replicate_aggregation_required'));
         features.push(rec);
         return;
       }
