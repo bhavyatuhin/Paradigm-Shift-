@@ -32,7 +32,7 @@
       methods: { comparison: 'Per-feature closeness = max(0, 1 - distance/tolerance) (triangular kernel), distance measured to a target value, interval or one-sided limit in canonical units.', aggregation: 'Weighted mean of closeness over SCORED features only; weights are profile weights.', missingData: 'Missing, invalid, incompatible, conflicting, stale or non-evidence features are not scored and are never zero.', separation: 'Similarity, evidence coverage, data quality and mission suitability are reported separately.' },
       unitsAndNormalization: Object.keys(units).sort().map(function (k) { return { key: k, conversion: units[k] }; }),
       eligibility: { constraints: analysis.configuration.minimumEvidence, hardConstraintsByCandidate: cands.map(function (c) { return { candidateId: c.candidateId, suitability: c.missionSuitability.status, constraints: c.missionSuitability.constraints }; }) },
-      configuration: analysis.configuration, inputFingerprint: analysis.inputFingerprint,
+      configuration: analysis.configuration, inputFingerprint: analysis.inputFingerprint, ranking: analysis.ranking || [], scenarioRanking: analysis.scenarioRanking || [],
       candidates: cands.map(function (c) { return { candidateId: c.candidateId, name: c.name, status: c.status, rank: c.rank || null, similarity: c.similarity, evidenceCoverage: c.evidenceCoverage, dataQuality: c.dataQuality, missionSuitability: { status: c.missionSuitability.status }, features: c.features, provenance: c.provenance, explanation: c.explanation, whyThisMatchMightBeWrong: c.whyMightBeWrong }; }),
       qualityControl: qc,
       limitations: analysis.notes.concat(['No candidate in this report is a confirmed discovery or a validated analog.']),
