@@ -49,6 +49,26 @@
   function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
   function clone(x) { return x === undefined ? undefined : JSON.parse(JSON.stringify(x)); }
   function r6(x) { return isNum(x) ? Math.round(x * 1e6) / 1e6 : x; }
+  var TERRAIN_FEATURES = ['center_elevation_m', 'mean_elevation', 'elevation_range', 'slope', 'slope_sd', 'ruggedness'];
+  function hasSha256Files(files) {
+    return Array.isArray(files) && files.length > 0 && files.every(function (f) {
+      return f && typeof f.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(f.sha256);
+    });
+  }
+  function hasVerifiedTerrainSourceQuality(observation) {
+    var p = observation && observation.provenance || {}, r = p.resampling;
+    if (!r || r.method !== 'area-weighted mean of source elevation cells by rectangular overlap in a local tangent plane' ||
+        !isNum(r.minSourceCoverage) || r.minSourceCoverage <= 0 || r.minSourceCoverage > 1 || !hasSha256Files(p.sourceFiles)) return false;
+    if (observation.body === 'Earth') return p.numLayerLoaded === true && r.qualityPolicy === 'NASADEM_NUM_SRTM_1_23_ONLY';
+    if (observation.body === 'Mars' || observation.body === 'Moon') {
+      var mask = p.countMask;
+      return r.qualityPolicy === 'product_native_quality_mask' && !!mask &&
+        isNum(mask.validFraction) && mask.validFraction > 0 &&
+        isNum(mask.minimumObservationsPerBin) && mask.minimumObservationsPerBin > 0;
+    }
+    return false;
+  }
+
   function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
 
   /* ---------------------------------------------------------------- fingerprint (reproducibility, not security) */
@@ -204,6 +224,11 @@
     var out = { id: h.id, feature: h.feature, op: h.op, status: 'not_assessable', constraintStatus: h.status || 'undefined', rationale: h.rationale || null };
     if (!list.length) { out.reason = 'No usable observation of ' + h.feature + '. A constraint that cannot be assessed is reported as such, not as passed.'; return out; }
     var chosen = pick(list), cf = conflictOf(list, chosen);
+    if (TERRAIN_FEATURES.indexOf(h.feature) !== -1 && !hasVerifiedTerrainSourceQuality(chosen)) {
+      out.reason = 'Terrain hard constraint requires a checksum-verified DEM, common metric-grid area aggregation, and a valid NASADEM NUM or planetary observation-count mask. This observation does not meet that source-quality contract.';
+      out.observationIds = [chosen.id];
+      return out;
+    }
     if (cf.conflict === true) {
       out.reason = 'Multiple observations of ' + h.feature + ' conflict beyond their stated uncertainties. The constraint is not assessed against a selected value.';
       out.conflictingObservationIds = cf.among;
@@ -333,6 +358,13 @@
       var nonEv = NON_EVIDENCE.indexOf(chosen.dataStatus) !== -1 || chosen.synthetic === true;
       if (nonEv && !opts.allowSynthetic) { rec.state = 'non_evidence_blocked'; rec.reason = 'Only ' + chosen.dataStatus + (chosen.synthetic ? ' (synthetic)' : '') + ' data are available. They are not used as evidence unless the analysis is explicitly run with allowSynthetic.'; nonEvidenceBlocked++; features.push(rec); return; }
       if (f.role === 'informational') { rec.state = 'informational'; rec.reason = 'Reported for context; the profile defines no target, so it is not scored.'; features.push(rec); return; }
+      if (TERRAIN_FEATURES.indexOf(f.feature) !== -1 && !hasVerifiedTerrainSourceQuality(chosen)) {
+        rec.state = 'source_quality_unknown';
+        rec.reason = 'Terrain evidence requires checksum-verified source files, common metric-grid area aggregation, and a valid NASADEM NUM or planetary observation-count mask. Native-grid or unmasked terrain summaries are not eligible for scoring.';
+        rec.flags.push('terrain_source_quality_unverified');
+        features.push(rec);
+        return;
+      }
       var tg = targetsCanonical(f), tol = toleranceCanonical(f);
       if (!tg || tol === null) { rec.state = 'incompatible_target'; rec.reason = 'Profile target/tolerance cannot be expressed in the core canonical unit for ' + f.feature + '.'; features.push(rec); return; }
       var v = chosen.measurement.value, d = distance(tg, v), s = closeness(d, tol);
