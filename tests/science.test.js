@@ -457,6 +457,52 @@ test('report exports are deterministic for identical analysis input', () => {
   assert.match(a, /unit-test-temperature-profile/);
 });
 
+test('common-grid NASADEM resampling excludes non-SRTM fill classes and requires NUM', () => {
+  const site = { id: 'mask-test', name: 'NUM mask test', lat: 0, lon: 0, radiusKm: 0.2 };
+  const source = {
+    stepDeg: 0.0001,
+    hasNum: true,
+    qualityClassType: 'NASADEM_NUM',
+    names: ['synthetic-NASADEM-tile'],
+    cellSize: () => ({ dx: 10, dy: 10 }),
+    locate: (lat, lon) => ({ gi: Math.round(lat / 0.0001), gj: Math.round(lon / 0.0001) }),
+    centerOf: (gi, gj) => ({ lat: gi * 0.0001, lon: gj * 0.0001 }),
+    sampler: (gi, gj) => {
+      const isFill = gi === 0 && gj === 0;
+      return { v: isFill ? 1000 : 10, num: isFill ? 41 : 1 };
+    },
+    prov: () => ({ body: 'Earth', dataset: 'synthetic test only' })
+  };
+  const result = Terrain.resampleGrid(site, source, {
+    outputSpacingM: 40, minSourceCoverage: 0.9, minCoverage: 0.9
+  });
+  assert.equal(result.ok, true, result.error);
+  const centre = result.grid.sampler(0, 0);
+  assert.equal(centre.v, 10, 'the high-valued PRISM/GDEM fill class must not enter the SRTM-only average');
+  assert.equal(centre.numCounts['41'], 1);
+  assert.equal(centre.numCounts['1'], 15);
+
+  const withoutNum = Terrain.resampleGrid(site, { ...source, hasNum: false }, {
+    outputSpacingM: 40, minSourceCoverage: 0.9, minCoverage: 0.9
+  });
+  assert.equal(withoutNum.ok, false);
+  assert.match(withoutNum.error, /matching .NUM quality tile/);
+});
+
+test('terrain distribution comparison rejects planetary DEMs without checksum-backed quality masks', () => {
+  const meta = makePlanetMeta('Mars', 'synthetic unverified source', 'TEST-UNVERIFIED');
+  const parsed = Terrain.parseAscGrid([
+    'ncols 3', 'nrows 3', 'xllcorner -0.0015', 'yllcorner -0.0015',
+    'cellsize 0.001', 'NODATA_value -9999', '1 2 3', '1 2 3', '1 2 3'
+  ].join('\n'), meta);
+  assert.equal(parsed.ok, true);
+  const result = Terrain.analysePlanetSiteAtScale(
+    { id: 'unverified', name: 'Unverified', lat: 0, lon: 0, radiusKm: 0.2 },
+    parsed.grid, meta, { minCoverage: 0.9, minSourceCoverage: 0.9, outputSpacingM: 100, baselineM: 100 }
+  );
+  assert.equal(Terrain.compareTerrainDistributions(result, result, 'slope').state, 'source_quality_unverified');
+});
+
 test('terrain distributions compare only after physical support and footprint alignment', () => {
   function plane(multiplier) {
     const n = 151, cell = 0.0002, half = n * cell / 2;
@@ -474,6 +520,11 @@ test('terrain distributions compare only after physical support and footprint al
     return Terrain.parseAscGrid(ascii, { body: 'Mars', dataset: 'synthetic distribution fixture' });
   }
   const meta = makePlanetMeta('Mars', 'synthetic distribution fixture', 'TEST-DISTRIBUTION');
+  meta.manifest = {
+    countMask: { countProductId: 'TEST-COUNT-MASK', minimumObservationsPerBin: 1, validFraction: 1 },
+    sourceFiles: [{ file: 'synthetic-test-source.img', sha256: 'a'.repeat(64) }],
+    limitations: []
+  };
   const site = { id: 'distribution', name: 'Synthetic distribution site', lat: 0, lon: 0, radiusKm: 0.5 };
   const aGrid = plane(1), bGrid = plane(2);
   assert.equal(aGrid.ok, true, aGrid.error);
