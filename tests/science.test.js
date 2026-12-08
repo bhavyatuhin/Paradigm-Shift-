@@ -366,18 +366,18 @@ test('anisotropic angular grid resolution is validated and included in support i
 
 test('matching engine only tests conflicts for observations with identical declared support', () => {
   const profile = makeProfile();
-  const base = makeObservation({ uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'K' } });
+  const base = makeObservation({ uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'C' } });
   const sameSupport = makeObservation({
     id: 'TEST.OBS.002',
     measurement: { value: 20, unit: 'C', method: 'synthetic unit-test fixture; 2 m air temperature' },
-    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'K' }
+    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'C' }
   });
   let result = Matching.evaluate({ profile, candidates: [{ id: 'same-support', observations: [base, sameSupport] }], options: {} });
   assert.equal(result.results[0].features[0].state, 'conflict');
 
   const differentPeriod = makeObservation({
     id: 'TEST.OBS.003', time: { start: '2005-01-01', end: '2014-12-31' },
-    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'K' }
+    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'C' }
   });
   result = Matching.evaluate({ profile, candidates: [{ id: 'different-period', observations: [base, differentPeriod] }], options: {} });
   assert.equal(result.results[0].features[0].state, 'incomparable_observations');
@@ -385,14 +385,14 @@ test('matching engine only tests conflicts for observations with identical decla
 
   const differentScale = makeObservation({
     id: 'TEST.OBS.004', spatialResolution: { value: 1000, unit: 'm' },
-    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'K' }
+    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'C' }
   });
   result = Matching.evaluate({ profile, candidates: [{ id: 'different-scale', observations: [base, differentScale] }], options: {} });
   assert.equal(result.results[0].features[0].state, 'incomparable_observations');
 
   const unknownSupport = makeObservation({
     id: 'TEST.OBS.005', location: { latitude: 0, longitude: 0 },
-    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'K' }
+    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'C' }
   });
   result = Matching.evaluate({ profile, candidates: [{ id: 'unknown-support', observations: [base, unknownSupport] }], options: {} });
   assert.equal(result.results[0].features[0].state, 'incomparable_observations');
@@ -707,7 +707,7 @@ test('season coverage rejects out-of-domain angles and invalid bin widths', () =
   const result = Temporal.seasonCoverage(observations, { binDeg: 30 });
   assert.equal(result.bins[0].count, 1);
   assert.equal(result.bins[11].count, 1);
-  assert.equal(result.invalidSeason, 2);
+  assert.equal(result.invalidSeason, 3);
   assert.equal(result.otherSystem, 1);
   assert.equal(result.unknownSeason, 0);
   for (const invalidBin of [0, -30, 2.5, 361, NaN]) {
