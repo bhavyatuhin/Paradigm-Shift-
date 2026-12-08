@@ -210,7 +210,7 @@
         if (raw === undefined) continue;
         var center = source.centerOf(loc.gi + di, loc.gj + dj);
         if (!center || !Number.isFinite(center.lat) || !Number.isFinite(center.lon)) continue;
-        var csize = source.cellSize(center.lat), dx = wrapDeltaLon(center.lon - lon) * Math.PI / 180 * R * Math.cos(site.lat * Math.PI / 180), dy = (center.lat - lat) * Math.PI / 180 * R;
+        var csize = source.cellSize(center.lat), dx = wrapDeltaLon(center.lon - lon) * Math.PI / 180 * Rlon * cosLat, dy = (center.lat - lat) * Math.PI / 180 * Rlat;
         var ox = Math.max(0, Math.min(spacing / 2, dx + csize.dx / 2) - Math.max(-spacing / 2, dx - csize.dx / 2));
         var oy = Math.max(0, Math.min(spacing / 2, dy + csize.dy / 2) - Math.max(-spacing / 2, dy - csize.dy / 2));
         var area = ox * oy;
