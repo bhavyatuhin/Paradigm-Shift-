@@ -10,7 +10,11 @@ import statistics
 import struct
 from pathlib import Path
 
-from tools.mola_megdr_to_ascii import parse_pds3_label
+try:
+    from .mola_megdr_to_ascii import parse_pds3_label
+except ImportError:
+    # Also supports direct execution: python tools/verify_mola_crop.py
+    from mola_megdr_to_ascii import parse_pds3_label
 
 
 def number(value: str, name: str) -> float:
