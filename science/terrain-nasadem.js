@@ -99,8 +99,9 @@
       prov.requestedSlopeBaselineM = requestedBaselineM;
       prov.slopeBaselineCells = strideX === strideY ? strideX : null;
       prov.processing += " Derivative stencil: " + strideX + " column cell(s) (" + prov.slopeBaselineXM + " m east-west at the site latitude) by " +
-        strideY + " row cell(s) (" + prov.slopeBaselineYM + " m north-south); output samples remain on the native grid (" +
-        prov.nativeCellSizeM.mean + " m mean cell spacing).";
+        strideY + " row cell(s) (" + prov.slopeBaselineYM + " m north-south); output sample spacing is " +
+        prov.outputSampleSpacingM.x + " m east-west by " + prov.outputSampleSpacingM.y + " m north-south.";
+      if (G.resampling) prov.processing += " Elevations were first area-aggregated to the common metric output grid using the stated source-coverage threshold.";
     }
     var loc = G.locate(site.lat, site.lon), gi0 = loc.gi, gj0 = loc.gj, c0 = get(gi0, gj0);
     if (c0 === undefined) { res.status = "no_data"; res.reasons.push(G.noData(site)); res.provenance = G.prov(site, opts, now); attachScaleMetadata(res.provenance); return res; }
@@ -123,7 +124,7 @@
     if (numErrors > 0) res.reasons.push("The NASADEM NUM layer marks " + numErrors + " sampled cell(s) as ERROR (255). Their DEM values are retained as supplied, but the NUM quality flag is reported separately and is not counted as interpolation.");
     if (frac < minCov) { res.status = "insufficient_coverage"; res.reasons.push("Only " + Math.round(frac * 100) + "% of the footprint has valid elevation (voids " + voids + ", cells outside the imported data " + missing + "); at least " + Math.round(minCov * 100) + "% is required, so no footprint metric is reported."); if (c0.v !== null) res.direct = { center_elevation_m: c0.v, center_sample: center }; return res; }
     zs.sort(function (a, b) { return a - b; }); var mean = zs.reduce(function (s, v) { return s + v; }, 0) / zs.length, sd = zs.length > 1 ? Math.sqrt(zs.reduce(function (s, v) { return s + (v - mean) * (v - mean); }, 0) / (zs.length - 1)) : null;
-    res.direct = c0.v === null ? null : { center_elevation_m: c0.v, center_sample: center };
+    res.direct = c0.v === null || G.resampling ? null : { center_elevation_m: c0.v, center_sample: center };
     var calc = { mean_elevation_m: mean, min_elevation_m: zs[0], max_elevation_m: zs[zs.length - 1], elevation_range_m: zs[zs.length - 1] - zs[0], elevation_sd_m: sd, mean_slope_deg: null, max_slope_deg: null, slope_sd_deg: null, slope_p90_deg: null, mean_tri_m: null, tri_sd_m: null, distributions: { elevation_m: quantileDistribution(zs), slope_deg: null, tri_m: null } };
     var sdOf = function (a, mu) { return a.length > 1 ? Math.sqrt(a.reduce(function (s, v) { return s + (v - mu) * (v - mu); }, 0) / (a.length - 1)) : null; };
     if (slopes.length >= 9 && slopes.length / expected >= minCov * 0.8) { slopes.sort(function (a, b) { return a - b; }); var sm = slopes.reduce(function (s, v) { return s + v; }, 0) / slopes.length, tm = tris.reduce(function (s, v) { return s + v; }, 0) / tris.length; calc.mean_slope_deg = sm; calc.max_slope_deg = slopes[slopes.length - 1]; calc.slope_sd_deg = sdOf(slopes, sm); calc.slope_p90_deg = percentile(slopes, 0.9); calc.mean_tri_m = tm; calc.tri_sd_m = sdOf(tris, tm); calc.distributions.slope_deg = quantileDistribution(slopes); calc.distributions.tri_m = quantileDistribution(tris); }
@@ -194,7 +195,7 @@
     if (Math.abs(site.lat) >= 85) return { ok: false, error: "The local equirectangular resampler is not supported within 5 degrees of a pole; use a correctly georeferenced polar stereographic DEM." };
     var metresPerDegree = source.stepDeg > 0 ? { x: native.dx / source.stepDeg, y: native.dy / source.stepDeg } : null;
     if (!metresPerDegree || !Number.isFinite(metresPerDegree.x) || !Number.isFinite(metresPerDegree.y) || metresPerDegree.x <= 0 || metresPerDegree.y <= 0) return { ok: false, error: "Source grid does not expose valid local metric cell dimensions." };
-    var stepLat = spacing / metresPerDegree.y, stepLon = spacing / metresPerDegree.x, cache = new Map(), targetArea = spacing * spacing, R = source.bodyRadiusM || (source.cellSize(site.lat).dy / (source.stepDeg * Math.PI / 180));
+    var stepLat = spacing / metresPerDegree.y, stepLon = spacing / metresPerDegree.x, cache = new Map(), targetArea = spacing * spacing, cosLat = Math.cos(site.lat * Math.PI / 180), R = source.bodyRadiusM || (native.dx / (source.stepDeg * Math.PI / 180 * cosLat));
     var rx = Math.ceil((spacing / 2 + native.dx / 2) / native.dx) + 2, ry = Math.ceil((spacing / 2 + native.dy / 2) / native.dy) + 2;
     function sample(gi, gj) {
       var key = gi + "," + gj;
@@ -335,7 +336,8 @@
     var da = a.calculated.distributions && a.calculated.distributions[key], db = b.calculated.distributions && b.calculated.distributions[key];
     if (!da || !db || !Array.isArray(da.values) || !Array.isArray(db.values) || da.values.length !== 21 || db.values.length !== 21) return { ok: false, state: "distribution_unavailable", reason: "Both sites must contain the full 21-quantile distribution summary for this metric." };
     var pa = a.provenance || {}, pb = b.provenance || {};
-    var supportKeys = ["slopeBaselineXM", "slopeBaselineYM", "outputSampleSpacingM"];
+    if (!pa.resampling || !pb.resampling || pa.resampling.method !== pb.resampling.method ||
+        pa.resampling.minSourceCoverage !== pb.resampling.minSourceCoverage) return { ok: false, state: "incompatible_resampling_method", reason: "Both grids must use the same explicit area-aggregation method and source-coverage threshold before their terrain distributions are compared." };
     var maxMismatch = Number.isFinite(options.maxRelativeSupportMismatch) && options.maxRelativeSupportMismatch >= 0 ? options.maxRelativeSupportMismatch : 0;
     if (!Number.isFinite(pa.footprintRadiusM) || !Number.isFinite(pb.footprintRadiusM) || pa.footprintRadiusM !== pb.footprintRadiusM) return { ok: false, state: "incompatible_footprint", reason: "Site footprints must have exactly the same physical radius before distribution comparison; no area normalization is inferred.", footprintsM: [pa.footprintRadiusM || null, pb.footprintRadiusM || null] };
     var supportDifferences = [];
@@ -360,7 +362,7 @@
     return { ok: true, state: "comparable_distribution_distance", metric: metric, unit: unit,
       method: "Empirical one-dimensional Wasserstein-1 distance approximated by trapezoidal integration of the absolute difference between 21 equally spaced empirical quantiles.",
       wasserstein1: w1, medianDifference: db.values[medianIndex] - da.values[medianIndex],
-      sampleCounts: [da.sampleCount, db.sampleCount], footprintRadiusM: pa.footprintRadiusM,
+      sampleCounts: [da.sampleCount, db.sampleCount], bodies: [pa.body || null, pb.body || null], sourceDatasets: [pa.datasetId || pa.dataset || null, pb.datasetId || pb.dataset || null], footprintRadiusM: pa.footprintRadiusM,
       support: { derivativeBaselineXM: pa.slopeBaselineXM, derivativeBaselineYM: pa.slopeBaselineYM,
         outputSampleSpacingM: pa.outputSampleSpacingM, maxRelativeSupportMismatch: maxMismatch },
       interpretation: "A physical distribution distance, not a 0-1 similarity score, probability, confidence interval or analog validation. Spatial autocorrelation and unequal sample counts are not converted into independent-sample uncertainty." };
