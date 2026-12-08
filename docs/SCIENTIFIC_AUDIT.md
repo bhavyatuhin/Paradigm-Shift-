@@ -295,3 +295,23 @@ These changes do **not** close the major terrain gap: output samples remain on e
 - Cross-scale NASADEM analysis now requires paired HGT + NUM tiles and SHA-256 hashes for both. The common-grid resampler includes only NUM 1–23 SRTM-source pixels; water, all auxiliary DEM fills, interpolation, quad-edge averaging, ERROR and unknown classes are excluded from the elevation aggregation.
 - Planetary cross-world terrain comparison requires a checksum-backed source manifest and a positive observation-count mask (MEGC for MOLA). A user-imported DEM without this provenance can be analysed descriptively but cannot enter the distribution comparison.
 - The output records the common grid, source-cell coverage, quality policy, source hashes, body, coordinate conventions and vertical datum. Absolute elevation is not compared between bodies.
+
+
+## 12. End-to-end real-data evidence and current blockers
+
+The 2026-12-08 MOLA integration run downloaded MEGT44N180HB + MEGC44N180HB and independently verified every output cell against the source binary arrays. Crop: 81,920 cells, 26,422 valid (32.2534%). All source labels/images are checksum-recorded.
+
+At 18.65°N, 226.2°E, 10 km footprint, 500 m output spacing and 500 m derivative baseline:
+- permissive pipeline smoke test (0.2 source and footprint coverage thresholds): 702/1,257 output cells valid (55.847%), mean accepted-bin source area coverage 71.194%, 203 slope samples and 203 TRI samples;
+- strict 0.9 diagnostic: only 220/1,257 cells valid (17.502%), no reportable slope or TRI distribution, status `insufficient_coverage`;
+- the exact site-centre sample is a void, so no centre elevation is reported.
+
+The permissive run verifies the implementation against real planetary data; it is not evidence that the site passes a defensible comparison threshold. The strict diagnostic demonstrates that this MOLA crop/site cannot support the application's 90% coverage policy at the tested footprint and scale. Do not lower the threshold merely to obtain a score.
+
+**Remaining blockers to a real planetary analog analysis:**
+1. Import and checksum a real Earth NASADEM HGT+NUM tile covering an actual Earth analog candidate, then run the cross-world comparator against a checksum-backed MOLA reference manifest.
+2. Find a pre-specified MOLA/LOLA reference footprint with sufficient observed-bin coverage at the chosen common physical scale, or select a better-supported planetary DEM product. Do not choose the site solely because it has convenient data coverage.
+3. Validate source-mask/void behavior and sensitivity to output spacing, derivative baseline, footprint radius and coverage thresholds on multiple real locations.
+4. Add matched planetary climate measurements with compatible measurands, time periods, local-time/season definitions and spatial scales. Earth 2 m air temperature and precipitation remain context only.
+5. Add geology/mineralogy, radiation and other mission-relevant environment data with traceable sources and compatible physical definitions.
+6. Only after independent validation and a justified missing-data/uncertainty model should the project produce an overall analog ranking. Until then, report per-domain physical distances and explicit non-assessable states, not a single planetary analog score.
