@@ -202,6 +202,66 @@ test('sensitivity analysis works on scenario orderings without calling them scie
   assert.equal(result.baseline.length, 2);
 });
 
+test('native or unmasked terrain summaries cannot enter scientific ranking or hard constraints', () => {
+  const profile = makeProfile();
+  profile.status = 'verified';
+  profile.features[0].feature = 'slope';
+  profile.features[0].targetStatus = 'verified';
+  profile.features[0].comparison = {
+    method: 'target_value', target: 5, unit: 'deg',
+    tolerance: { value: 1, basis: 'verified' }
+  };
+  profile.hardConstraints = [{
+    id: 'SLOPE-LIMIT', feature: 'slope', op: '<=', value: 10, unit: 'deg',
+    status: 'verified', rationale: 'Synthetic test fixture only.'
+  }];
+  const sourceFiles = [
+    { file: 'tile.hgt', sha256: 'a'.repeat(64) },
+    { file: 'tile.num', sha256: 'b'.repeat(64) }
+  ];
+  const base = {
+    feature: 'slope',
+    measurement: { value: 5, unit: 'deg', method: 'Horn 3x3 slope on common metric grid; output spacing 500 m' },
+    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'deg' },
+    spatialResolution: { value: 500, unit: 'm', axisValues: { x: 500, y: 500 } },
+    provenance: {
+      sourceName: 'NASADEM test fixture', datasetId: 'NASADEM_HGT.001',
+      sourceUrl: 'https://doi.org/10.5067/MEASURES/NASADEM/NASADEM_HGT.001',
+      verticalDatum: 'EGM96 geoid', numLayerLoaded: true, sourceFiles
+    }
+  };
+  const nativeOnly = Matching.evaluate({
+    profile,
+    candidates: [{ id: 'native-only', observations: [makeObservation(base)] }],
+    options: {}
+  });
+  assert.equal(nativeOnly.ranking.length, 0);
+  assert.equal(nativeOnly.results[0].features[0].state, 'source_quality_unknown');
+  assert.equal(nativeOnly.results[0].constraints[0].status, 'not_assessable');
+
+  const commonGrid = Matching.evaluate({
+    profile,
+    candidates: [{
+      id: 'common-grid',
+      observations: [makeObservation({
+        ...base,
+        provenance: {
+          ...base.provenance,
+          resampling: {
+            method: 'area-weighted mean of source elevation cells by rectangular overlap in a local tangent plane',
+            outputSpacingM: 500, minSourceCoverage: 0.9,
+            qualityPolicy: 'NASADEM_NUM_SRTM_1_23_ONLY'
+          }
+        }
+      })]
+    }],
+    options: {}
+  });
+  assert.equal(commonGrid.ranking.length, 1);
+  assert.equal(commonGrid.results[0].features[0].state, 'scored');
+  assert.equal(commonGrid.results[0].constraints[0].status, 'satisfied');
+});
+
 test('matching engine does not rank missing evidence', () => {
   const result = Matching.evaluate({
     profile: makeProfile(),
