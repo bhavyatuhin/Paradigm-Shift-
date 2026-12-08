@@ -196,6 +196,10 @@ test('sensitivity analysis works on scenario orderings without calling them scie
     { id: 'scenario-a', observations: [makeObservation(), makeObservation({ id: 'TEST.ARID.A.001', feature: 'aridity_index', measurement: { value: 1, unit: '1', method: 'synthetic unit-test fixture; aridity index definition held constant' } })] },
     { id: 'scenario-b', observations: [makeObservation({ id: 'TEST.TEMP.B.001', measurement: { value: 10, unit: 'C', method: 'synthetic unit-test fixture; 2 m air temperature' } }), makeObservation({ id: 'TEST.ARID.B.001', feature: 'aridity_index', measurement: { value: 1.5, unit: '1', method: 'synthetic unit-test fixture; aridity index definition held constant' } })] }
   ];
+  const baseline = Matching.evaluate({ profile, candidates, options: {} });
+  assert.equal(baseline.scenarioRanking.length, 2, JSON.stringify(baseline.results.map((r) => ({
+    id: r.candidateId, status: r.status, features: r.features.map((f) => ({ feature: f.feature, state: f.state, reason: f.reason }))
+  }))));
   const result = Matching.sensitivity({ profile, candidates, options: {} });
   assert.equal(result.available, true, JSON.stringify(result));
   assert.equal(result.baselineOrderType, 'preliminary_scenario_ordering');
