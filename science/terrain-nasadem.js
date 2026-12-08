@@ -72,7 +72,7 @@
       values: probabilities.map(function (p) { return percentile(sorted, p); }) };
   }
   /* ---- generic grid analysis: NASADEM tiles and user-imported planetary ASCII grids share one implementation ---- */
-  function nasademGrid(tiles) { return { stepDeg: 1 / 3600, sampler: makeSampler(tiles), locate: function (lat, lon) { return { gi: Math.round(lat * 3600), gj: Math.round(lon * 3600) }; }, centerOf: function (gi, gj) { return { lat: gi / 3600, lon: gj / 3600 }; }, cellSize: cellSizeM, hasNum: tiles.some(function (t) { return !!t.num; }),
+  function nasademGrid(tiles) { return { stepDeg: 1 / 3600, sampler: makeSampler(tiles), locate: function (lat, lon) { return { gi: Math.round(lat * 3600), gj: Math.round(lon * 3600) }; }, centerOf: function (gi, gj) { return { lat: gi / 3600, lon: gj / 3600 }; }, cellSize: cellSizeM, hasNum: tiles.length > 0 && tiles.every(function (t) { return !!t.num; }), qualityClassType: "NASADEM_NUM",
     names: tiles.map(function (t) { return t.name; }), noData: function (site) { return "No imported tile covers this site. Import the NASADEM_HGT tile " + tileName(site.lat, site.lon) + "."; }, prov: function (site, opts, now) { return provenance(site, tiles, tiles.map(function (t) { return t.name; }), opts, now); } }; }
   function analyseSite(site, tiles, opts) { return analyseGrid(site, nasademGrid(tiles), opts); }
   function analyseGrid(site, G, opts) {
@@ -193,6 +193,7 @@
     if (!Number.isFinite(spacing) || spacing <= 0) return { ok: false, error: "outputSpacingM must be a positive physical spacing in metres." };
     if (!Number.isFinite(minSourceCoverage) || minSourceCoverage <= 0 || minSourceCoverage > 1) return { ok: false, error: "minSourceCoverage (0, 1] must be explicitly supplied; no source-cell coverage threshold is guessed." };
     var native = source.cellSize(site.lat), maxNative = Math.max(native.dx, native.dy);
+    if (source.qualityClassType === "NASADEM_NUM" && !source.hasNum) return { ok: false, error: "Strict NASADEM terrain comparison requires a matching .NUM quality tile for every imported .HGT tile. The NUM layer is needed to exclude water, interpolation, edge-averaged and non-SRTM fill classes." };
     if (spacing < maxNative) return { ok: false, error: "Requested output spacing " + spacing + " m is finer than the source grid's coarsest local cell dimension " + maxNative.toFixed(2) + " m. Upsampling is refused." };
     if (Math.abs(site.lat) >= 85) return { ok: false, error: "The local equirectangular resampler is not supported within 5 degrees of a pole; use a correctly georeferenced polar stereographic DEM." };
     var metresPerDegree = source.stepDeg > 0 ? { x: native.dx / source.stepDeg, y: native.dy / source.stepDeg } : null;
@@ -217,6 +218,7 @@
         sourceCells++;
         if (raw.numCounts) Object.keys(raw.numCounts).forEach(function (k) { numCounts[k] = (numCounts[k] || 0) + raw.numCounts[k]; });
         else if (raw.num !== null && raw.num !== undefined) numCounts[String(raw.num)] = (numCounts[String(raw.num)] || 0) + 1;
+        if (source.qualityClassType === "NASADEM_NUM" && (raw.num === null || raw.num === undefined || raw.num < 1 || raw.num > 23)) continue;
         if (raw.v !== null && raw.v !== undefined) { sum += raw.v * area; validArea += area; }
       }
       var fraction = Math.min(1, validArea / targetArea);
@@ -233,7 +235,7 @@
       names: source.names,
       nativeCellSizeM: { x: native.dx, y: native.dy, mean: (native.dx + native.dy) / 2 },
       outputSampleSpacingM: { x: spacing, y: spacing },
-      resampling: { method: "area-weighted mean of source elevation cells by rectangular overlap in a local tangent plane", outputSpacingM: spacing, minSourceCoverage: minSourceCoverage, sourceNativeCellSizeM: { x: native.dx, y: native.dy }, sourceGrid: source.names.slice(), caveat: "Local tangent-plane approximation; geographic source cell areas vary with latitude. Source coverage is estimated from overlap area. No vertical datum transformation is performed." },
+      resampling: { method: "area-weighted mean of source elevation cells by rectangular overlap in a local tangent plane", outputSpacingM: spacing, minSourceCoverage: minSourceCoverage, qualityPolicy: source.qualityClassType === "NASADEM_NUM" ? "NASADEM_NUM_SRTM_1_23_ONLY" : "product_native_quality_mask", sourceNativeCellSizeM: { x: native.dx, y: native.dy }, sourceGrid: source.names.slice(), caveat: "Local tangent-plane approximation; geographic source cell areas vary with latitude. Source coverage is estimated from overlap area. No vertical datum transformation is performed." },
       noData: function () { return "The source grid does not cover the requested resampled output cell."; },
       prov: function (s, o, now) { var p = source.prov(s, o, now); p.resampling = target.resampling; return p; }
     };
@@ -255,7 +257,7 @@
   function tileName(lat, lon) { var la = Math.floor(lat), lo = Math.floor(lon); return (la < 0 ? "s" : "n") + String(Math.abs(la)).padStart(2, "0") + (lo < 0 ? "w" : "e") + String(Math.abs(lo)).padStart(3, "0"); }
   function provenance(site, tiles, used, opts, now) {
     return { dataset: DATASET.name, datasetId: "NASADEM-HGT-V001", body: "Earth", coordinateSystem: "WGS84 geographic latitude/longitude (SRTM HGT convention)", provider: DATASET.provider, version: DATASET.version, doi: DATASET.doi, sourceUrl: DATASET.sourceUrl, spatialResolution: DATASET.resolution, crs: DATASET.crs, verticalDatum: DATASET.verticalDatum, acquisition: DATASET.acquisition, timeStart: "2000-02-11", timeEnd: "2000-02-21", importedOn: now,
-      retrieval: "user-imported file(s); nothing was fetched by this application", tilesUsed: used, numLayerLoaded: tiles.some(function (t) { return !!t.num; }), siteCoordinates: { lat: site.lat, lon: site.lon }, footprint: "circle, radius " + site.radiusKm + " km" + (site.radiusDefaulted ? " (default; the file gave none)" : ""),
+      retrieval: "user-imported file(s); nothing was fetched by this application", tilesUsed: used, numLayerLoaded: tiles.length > 0 && tiles.every(function (t) { return !!t.num; }), siteCoordinates: { lat: site.lat, lon: site.lon }, footprint: "circle, radius " + site.radiusKm + " km" + (site.radiusDefaulted ? " (default; the file gave none)" : ""),
       processing: "Nearest 1-arc-second NASADEM_HGT raster value at the site centre; this is a value in a processed DEM product, not an in-situ observation. Footprint metrics: statistics over valid sample centres inside the footprint. Slope: Horn (1981) 3 x 3 finite differences with ellipsoidal ground spacing at each row; slope is calculated at every native grid sample using the configured physical derivative baseline. The Riley-style ruggedness index uses the same scale-specific 8-neighbour stencil. Voids (-32768) and cells in tiles that are not loaded are excluded and counted, never replaced by zero.",
       minCoverage: opts && opts.minCoverage === undefined ? 0.9 : opts && opts.minCoverage, limitations: DATASET.limitations };
   }
@@ -278,7 +280,7 @@
     var terrainScaleKeys = ["mean_slope_deg", "slope_sd_deg", "mean_tri_m"];
     var base = function (key, value) {
       var metric = METRICS[key], isTerrainScale = terrainScaleKeys.indexOf(key) !== -1;
-      var resolution = isTerrainScale ? p.slopeBaselineM : p.nativeCellSizeM && p.nativeCellSizeM.mean;
+      var resolution = isTerrainScale ? p.slopeBaselineM : (key === "center_elevation_m" ? p.nativeCellSizeM && p.nativeCellSizeM.mean : p.outputSampleSpacingM && (p.outputSampleSpacingM.x + p.outputSampleSpacingM.y) / 2);
       var method;
       if (key === "center_elevation_m") method = "nearest raster-cell value from " + p.dataset + "; this is a value in a processed DEM product, not an in-situ point observation";
       else if (key === "mean_slope_deg" || key === "slope_sd_deg") method = "Horn 3x3 slope statistics from " + p.dataset + "; derivative baseline " + p.slopeBaselineXM + " m east-west by " + p.slopeBaselineYM + " m north-south; native output sampling " + (p.outputSampleSpacingM && p.outputSampleSpacingM.mean) + " m";
@@ -287,11 +289,11 @@
       var observation = {
         id: sourceId + "." + siteId + "." + metric.feature,
         body: body,
-        location: { latitude: site.lat, longitude: site.lon, coordinateSystem: p.coordinateSystem || undefined },
+        location: { latitude: site.lat, longitude: site.lon, coordinateSystem: p.coordinateSystem || undefined, latitudeType: p.latitudeType || undefined, longitudeDirection: p.longitudeDirection || undefined },
         feature: metric.feature,
         measurement: { value: value, unit: metric.unit, method: method },
         dataStatus: "derived",
-        provenance: { sourceName: p.dataset, datasetId: sourceId, sourceUrl: p.sourceUrl || undefined, doi: p.doi || undefined, accessedAt: now || p.importedOn || undefined, sourceManifestSchema: p.sourceManifestSchema || undefined, sourceFiles: p.sourceFiles || undefined, countMask: p.countMask || undefined, dataSemantics: p.dataSemantics || undefined, outputGridChecksum: p.outputGridChecksum || undefined },
+        provenance: { sourceName: p.dataset, datasetId: sourceId, sourceUrl: p.sourceUrl || undefined, doi: p.doi || undefined, verticalDatum: p.verticalDatum || undefined, numLayerLoaded: p.numLayerLoaded === true, resampling: p.resampling || undefined, accessedAt: now || p.importedOn || undefined, sourceManifestSchema: p.sourceManifestSchema || undefined, sourceFiles: p.sourceFiles || undefined, countMask: p.countMask || undefined, dataSemantics: p.dataSemantics || undefined, outputGridChecksum: p.outputGridChecksum || undefined },
         processingHistory: [
           { step: "import", description: "user-imported raster/grid: " + ((p.tilesUsed || []).join(", ") || p.dataset) },
           { step: "sample", description: "site " + site.lat + ", " + site.lon + "; footprint " + p.footprint },
@@ -300,7 +302,7 @@
         ],
         limitations: (p.limitations || []).slice()
       };
-      if (Number.isFinite(resolution) && resolution > 0) observation.spatialResolution = { value: resolution, unit: "m" };
+      if (Number.isFinite(resolution) && resolution > 0) observation.spatialResolution = { value: resolution, unit: "m", axisValues: isTerrainScale ? { x: p.slopeBaselineXM, y: p.slopeBaselineYM } : (key === "center_elevation_m" ? { x: p.nativeCellSizeM.x, y: p.nativeCellSizeM.y } : { x: p.outputSampleSpacingM.x, y: p.outputSampleSpacingM.y }) };
       if (p.timeStart && p.timeEnd) observation.time = { start: p.timeStart, end: p.timeEnd };
       return observation;
     };
@@ -340,6 +342,14 @@
     var pa = a.provenance || {}, pb = b.provenance || {};
     if (!pa.resampling || !pb.resampling || pa.resampling.method !== pb.resampling.method ||
         pa.resampling.minSourceCoverage !== pb.resampling.minSourceCoverage) return { ok: false, state: "incompatible_resampling_method", reason: "Both grids must use the same explicit area-aggregation method and source-coverage threshold before their terrain distributions are compared." };
+    function hasVerifiedSourceQuality(p) {
+      if (p.body === "Earth") return p.numLayerLoaded === true && p.resampling.qualityPolicy === "NASADEM_NUM_SRTM_1_23_ONLY";
+      var mask = p.countMask, files = p.sourceFiles;
+      return !!mask && Number.isFinite(mask.validFraction) && mask.validFraction > 0 &&
+        Number.isFinite(mask.minimumObservationsPerBin) && Array.isArray(files) && files.length > 0 &&
+        files.every(function (f) { return typeof f.sha256 === "string" && /^[a-f0-9]{64}$/i.test(f.sha256); });
+    }
+    if (!hasVerifiedSourceQuality(pa) || !hasVerifiedSourceQuality(pb)) return { ok: false, state: "source_quality_unverified", reason: "Cross-world terrain comparison requires a complete NASADEM NUM mask (SRTM source classes only) and a checksum-verified planetary source/count-mask manifest. A DEM without these source-quality controls is not compared." };
     var maxMismatch = Number.isFinite(options.maxRelativeSupportMismatch) && options.maxRelativeSupportMismatch >= 0 ? options.maxRelativeSupportMismatch : 0;
     if (!Number.isFinite(pa.footprintRadiusM) || !Number.isFinite(pb.footprintRadiusM) || pa.footprintRadiusM !== pb.footprintRadiusM) return { ok: false, state: "incompatible_footprint", reason: "Site footprints must have exactly the same physical radius before distribution comparison; no area normalization is inferred.", footprintsM: [pa.footprintRadiusM || null, pb.footprintRadiusM || null] };
     var supportDifferences = [];
