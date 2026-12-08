@@ -19,8 +19,8 @@
     licence: "NASA data: free for any purpose per the NASA Data and Information Policy (confirm on the product page)",
     limitations: ["SRTM is C-band radar: heights are surface heights (canopy, buildings), not bare earth.", "30 m sampling smooths terrain; steep local slopes are underestimated.", "A single 2000 snapshot: later change is not represented.", "Void filling uses other models; the NUM layer marks them (import the .num tile to quantify).", "No per-pixel vertical uncertainty is provided, so uncertainty is unknown, not zero.", "Heights are relative to a geoid, not an ellipsoid."] };
   var ADAPTERS = [{ body: "Earth", id: "NASADEM_HGT", status: "implemented", note: "user-imported .hgt tiles (this module)" },
-    { body: "Mars", id: "MOLA", status: "not integrated", note: "needs a MOLA elevation raster (for example a PDS or GeoTIFF mosaic) imported by the user; a loader must return the same DEMGrid shape (nx, ny, spacing, nodata, crs, provenance) with the Mars radius; no values are generated" },
-    { body: "Moon", id: "LOLA", status: "not integrated", note: "needs a LOLA elevation raster imported by the user, with the lunar radius and a polar projection where appropriate; no values are generated" }];
+    { body: "Mars", id: "MOLA", status: "user-imported geographic grid only", note: "MOLA MEGDR topography must be converted using its PDS label scale/offset and imported with planetocentric latitude, east-positive longitude, the product reference radius and vertical datum; no native PDS IMG loader is included" },
+    { body: "Moon", id: "LOLA", status: "user-imported geographic grid only", note: "LOLA equirectangular products may be imported after label-based scaling and metadata checks; polar stereographic products for lunar polar work are not supported by this geographic-grid importer" }];
 
   /* ------------------------------------------------------------ geometry */
   function cellSizeM(latDeg) { var s = Math.sin(latDeg * D2R), w = 1 - E2 * s * s, M = A * (1 - E2) / Math.pow(w, 1.5), Nn = A / Math.sqrt(w); return { dy: M * ARC, dx: Nn * Math.cos(latDeg * D2R) * ARC }; }
