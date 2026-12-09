@@ -1,12 +1,12 @@
 # Paradigm Shift
 
-**A research prototype for exploring environmental similarities between selected Earth locations and selected lunar or Martian regions.**
+**A scientific research instrument for reproducibly evaluating environmental analogs between real terrestrial environments and explicitly defined lunar or Martian regions.**
 
 ## Branch and deployment status
 
 - `main` remains the original public-facing prototype and is intentionally preserved.
 - `scientific-rebuild` is the isolated engineering and validation branch.
-- The scientific rebuild has **not** been promoted to `main` or deployed. Do not treat this branch's experimental workflows as a validated public discovery system.
+- The scientific rebuild has **not** been promoted to `main` or deployed. Do not treat experimental workflows as a validated public discovery system.
 
 ## What is implemented on `scientific-rebuild`
 
@@ -14,10 +14,10 @@
 - A deterministic matching engine that distinguishes similarity, evidence coverage, data quality and mission-suitability constraints. Missing, invalid, incompatible and synthetic observations are not silently scored as zero.
 - Terrain derivatives that record native cell spacing, requested physical baseline, achieved directional baselines and output sampling spacing.
 - Explicit metadata gates for imported planetary geographic grids.
-- A narrow, label-driven MOLA MEGDR 128 px/degree PDS3 crop converter. It requires paired MEGT elevation and MEGC observation-count products, validates their metadata and geometry, masks bins below the stated count threshold, and writes a checksum/provenance manifest.
+- A label-driven MOLA MEGDR 128 px/degree PDS3 crop converter using paired MEGT elevation and MEGC observation-count products, with source and output checksums.
 - A NASADEM_HGT V001 acquisition and verification utility using NASA CMR via `earthaccess`. It retrieves paired HGT/NUM tiles for an explicitly researcher-selected bounding box, checks binary dimensions and tile pairing, records SHA-256 checksums and NUM class counts, and emits a versioned provenance manifest.
 - Browser-side NASA POWER and Open-Meteo climate adapters with strict unit checks. Open-Meteo is pinned to ERA5; monthly/daily candidate comparisons require the same complete 2015–2024 window, and missing daily precipitation is not prorated.
-- Regression tests and GitHub Actions for the scientific modules, inline application syntax, climate-source contracts and MOLA converter.
+- Regression tests and GitHub Actions for the scientific modules, inline application syntax, climate-source contracts, MOLA converter and NASADEM ingestion utilities.
 
 ## Scientific scope and limitations
 
@@ -29,9 +29,9 @@ This is **not** a validated planetary site-selection system.
 - A real MOLA MEGDR/MEGC crop has been processed and independently checked against its source binary files. The tested Olympus Mons footprint fails the strict 90% valid-coverage requirement; no strict footprint terrain metric is reported.
 - The NASADEM acquisition utility has automated synthetic-fixture tests, but a real Earthdata-authenticated HGT/NUM retrieval and independent verification for a research-selected footprint remain outstanding. The utility admits only NUM classes 1–23 with non-void elevations to the conservative SRTM-source comparison subset; other classes remain counted but excluded.
 - The MOLA converter supports only the documented MOLA MEGDR 128 px/degree PDS3 MEGT/MEGC product form. It does not yet support PDS4 labels, LOLA products, projected polar grids or automatic browser import of manifests.
-- Numeric LOLA terrain import is not implemented. Planetary map layers are visual context, not numeric elevation.
+- Numeric LOLA terrain ingestion is not implemented. Planetary map layers are visual context, not numeric elevation.
 - Earth and Mars temperature are not scored against each other until the measurands and temporal/spatial support are compatible. A terrestrial UNEP aridity index is not treated as a validated Mars dryness measure.
-- Planetary terrain distributions still need a defensible matched-scale comparison method, and independent scientific validation and sensitivity analysis remain open.
+- Planetary terrain distributions still need further validation, including spatial autocorrelation, effective sample size, uncertainty and sensitivity analysis.
 - Similarity is not a probability, confidence estimate, landing-safety assessment or mission-suitability determination. No result should be described as proof that an Earth location is equivalent to a planetary site.
 
 Read:
@@ -51,19 +51,19 @@ python -m unittest discover -s tests -p 'test_*.py'
 
 GitHub Actions runs both commands on pushes to `scientific-rebuild` and on pull requests targeting `main` or `scientific-rebuild`.
 
-All numeric fixtures in the tests are synthetic and are labelled as test-only. They are not project evidence.
+All numeric fixtures in the tests are synthetic and are labelled as test-only. They are not project evidence. Real NASADEM retrieval requires a NASA Earthdata Login; credentials must never be committed to the repository.
 
 ## Project files
 
 - `index.html` — browser application and its UI workflows.
 - `science/` — pure scientific modules used by the application.
 - `tests/` — Node and Python regression tests.
-- `tools/` — data preparation utilities.
+- `tools/` — data acquisition, verification and conversion utilities.
 - `docs/` — audit findings and rebuild plan.
 
 ## Attribution and third-party services
 
-The application uses third-party libraries, fonts, map resources and scientific data services. Preserve the source attribution and applicable licenses for each product. The MOLA converter retains input-file and output-grid SHA-256 checksums in its manifest. Check the current product-specific license and attribution requirements before redistributing any downloaded data.
+The application uses third-party libraries, fonts, map resources and scientific data services. Preserve the source attribution and applicable licenses for each product. NASADEM source HGT/NUM and MOLA converter outputs retain SHA-256 checksums in their manifests. Check current product-specific license and attribution requirements before redistributing any downloaded data.
 
 ## License
 
