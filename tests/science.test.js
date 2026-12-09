@@ -488,6 +488,35 @@ test('matching engine refuses to select a consistent replicate without an aggreg
   assert.equal(result.results[0].similarity.value, null);
 });
 
+test('matching engine blocks scoring when replicate consistency cannot be assessed', () => {
+  const profile = makeProfile();
+  const first = makeObservation({
+    id: 'TEST.REPLICATE.UNKNOWN.A.001',
+    measurement: { value: 10, unit: 'C', method: 'synthetic unit-test fixture; 2 m air temperature' },
+    uncertainty: { value: 1, type: 'standard_uncertainty', unit: 'C' }
+  });
+  const second = makeObservation({
+    id: 'TEST.REPLICATE.UNKNOWN.B.001',
+    measurement: { value: 10.2, unit: 'C', method: 'synthetic unit-test fixture; 2 m air temperature' }
+  });
+  const result = Matching.evaluate({
+    profile,
+    candidates: [{ id: 'unknown-consistency-replicates', observations: [first, second] }],
+    options: {}
+  });
+  const candidate = result.results[0];
+  const feature = candidate.features[0];
+  assert.equal(feature.state, 'incomparable_observations');
+  assert.equal(feature.observation, undefined, 'an unresolved replicate must not leak the preferred observation');
+  assert.deepEqual(feature.observationIds, ['TEST.REPLICATE.UNKNOWN.A.001', 'TEST.REPLICATE.UNKNOWN.B.001']);
+  assert.ok(feature.flags.includes('observation_consistency_unknown'));
+  assert.match(feature.reason, /consistency cannot be checked/);
+  assert.equal(feature.closeness, undefined);
+  assert.equal(feature.contribution, undefined);
+  assert.equal(candidate.similarity.value, null);
+  assert.equal(candidate.evidenceCoverage.scored, 0);
+});
+
 test('hard constraints do not use one arbitrarily selected consistent replicate', () => {
   const profile = makeProfile();
   profile.hardConstraints = [{
