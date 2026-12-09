@@ -568,6 +568,9 @@ test('terrain distribution distances enter candidate analysis as independent evi
     options: {}
   });
   const result = integrated.results[0];
+  assert.equal(integrated.engine.version, '0.2.0');
+  assert.equal(integrated.engine.resultSchema, '1.1');
+  assert.equal(Report.VERSION, '0.2.0');
   assert.equal(result.terrainDistributionEvidence.role, 'independent_diagnostic_not_scored');
   assert.equal(result.terrainDistributionEvidence.slope.wasserstein1, 1.25);
   assert.equal(result.terrainDistributionEvidence.ruggedness.state, 'source_quality_unverified');
