@@ -3222,7 +3222,7 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
   const T = window.EAETerrain, M = AnalogMatching, EV = window.EAEEvidence;
   T.registerFeatures(AnalogDataCore);
   const h = (tag, a, ...kids) => { const e = document.createElement(tag); for (const k in a || {}) { if (k === "text") e.textContent = a[k]; else e.setAttribute(k, a[k]); } kids.flat().forEach((c) => { if (c != null) e.appendChild(typeof c === "string" ? document.createTextNode(c) : c); }); return e; };
-  const S = { tiles: new Map(), pendingNum: new Map(), sites: [], siteErrors: [], siteWarnings: [], results: [], analysis: null, targets: [], minCov: 90, msg: "", err: [], busy: false, ran: false };
+  const S = { tiles: new Map(), pendingNum: new Map(), manifest: null, manifestSha256: null, manifestVerified: false, sites: [], siteErrors: [], siteWarnings: [], results: [], analysis: null, targets: [], minCov: 90, msg: "", err: [], busy: false, ran: false };
   const today = () => new Date().toISOString().slice(0, 10), f = (x, n) => (x === null || x === undefined ? "n/a" : Number(x).toFixed(n));
   const dl = (name, text, type) => { const a = h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name }); document.body.appendChild(a); a.click(); a.remove(); };
   const MET = Object.entries(T.METRICS).map(([k, m]) => [k, m.label + " (" + m.unit + ")"]);
@@ -3238,6 +3238,11 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
       const lower = file.name.toLowerCase(), buf = await file.arrayBuffer();
       const sourceFile = { file: file.name, bytes: file.size, sha256: await sha256Buffer(buf) };
       if (!sourceFile.sha256) S.err.push(file.name + ": SHA-256 is unavailable in this browser context; the tile can be inspected but cannot pass reproducible cross-world comparison.");
+      if (lower.endsWith(".json")) {
+        try { S.manifest = JSON.parse(await file.text()); S.manifestSha256 = sourceFile.sha256; S.manifestVerified = false; }
+        catch (e) { S.manifest = null; S.manifestSha256 = null; S.manifestVerified = false; S.err.push(file.name + ": invalid JSON manifest: " + e.message); }
+        continue;
+      }
       if (lower.endsWith(".num")) {
         const p = T.parseNum(buf, file.name); if (!p.ok) { S.err.push(file.name + ": " + p.error); continue; }
         const k = p.lat0 + "," + p.lon0, t = S.tiles.get(k);
@@ -3250,6 +3255,21 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
       const k = p.tile.lat0 + "," + p.tile.lon0; p.tile.sourceFiles = [sourceFile];
       if (S.pendingNum.has(k)) { const pending = S.pendingNum.get(k); p.tile.num = pending.num; p.tile.sourceFiles = p.tile.sourceFiles.concat(pending.sourceFiles || []); S.pendingNum.delete(k); }
       S.tiles.set(k, p.tile);
+    }
+    if (S.manifest) {
+      const imported = [...S.tiles.values()].flatMap((t) => t.sourceFiles || []).concat([...S.pendingNum.values()].flatMap((t) => t.sourceFiles || []));
+      const check = T.validateNasademManifest(S.manifest, imported);
+      S.manifestVerified = check.ok;
+      S.tiles.forEach((t) => {
+        t.sourceFiles = (t.sourceFiles || []).map((f) => ({ ...f, manifestVerified: false }));
+        t.sourceManifest = null;
+        if (check.ok && check.verifiedTiles.includes(T.tileName(t.lat0, t.lon0))) {
+          t.sourceFiles = t.sourceFiles.map((f) => ({ ...f, manifestVerified: true }));
+          t.sourceManifest = { schema: S.manifest.schema, sha256: S.manifestSha256 };
+        }
+      });
+      if (!check.ok) S.err.push("NASADEM manifest verification failed: " + check.reason);
+      else S.err.push("NASADEM manifest verified: " + check.verifiedTiles.join(", ") + ". Imported source checksums match the acquisition manifest.");
     }
     S.ran = false; EV.render();
   }
@@ -3272,8 +3292,8 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
     const w = h("div", { class: "tnw" }), D = T.DATASET; w.append(h("div", { class: "rch" }, h("h3", { class: "ewh3", text: "Terrain data · NASADEM (Earth only)" }), h("span", { class: "tag", text: "USER-IMPORTED · NOTHING FETCHED" })));
     w.append(h("div", { class: "rcr" }, h("p", { class: "def" }, h("b", { text: D.name }), `. ${D.provider}. Version ${D.version}. DOI ${D.doi}. `, h("a", { href: D.sourceUrl, target: "_blank", rel: "noopener noreferrer", text: "Product page" }), `. ${D.resolution}; ${D.coverage}; ${D.verticalDatum}; acquisition ${D.acquisition}. Licence: ${D.licence}.`),
       h("p", { class: "def", text: "Not verified: any no-login endpoint that returns elevation numbers for a coordinate (none was found, so this tool does not fetch). Download .hgt tiles from the product page (NASA Earthdata Login is typically required) and import them here; they are read locally and never uploaded. Map tiles and imagery are never used as elevation." })));
-    const tin = h("input", { type: "file", id: "tnfile", multiple: "", accept: ".hgt,.num", "aria-label": "NASADEM tiles" }); tin.onchange = () => importTiles([...tin.files]);
-    w.append(h("h3", { class: "ewh3", text: "1. Import NASADEM_HGT tiles" }), tin, h("p", { class: "def", text: "Each tile is 3601 x 3601 samples (about 26 MB) and is held in memory only. The optional .num file for the same tile lets the analysis report how much of a footprint is interpolated. Other grids (for example 3 arc-second SRTM) are refused." }));
+    const tin = h("input", { type: "file", id: "tnfile", multiple: "", accept: ".hgt,.num,.json", "aria-label": "NASADEM tiles and acquisition manifest" }); tin.onchange = () => importTiles([...tin.files]);
+    w.append(h("h3", { class: "ewh3", text: "1. Import NASADEM_HGT tiles" }), tin, h("p", { class: "def", text: "Import the downloaded HGT, matching NUM, and nasadem-source-manifest.json together. The manifest verifies dataset identity, per-file SHA-256 checksums, complete tile pairing and reconciled NUM class counts. Files are read locally and never uploaded. Other grids (for example 3 arc-second SRTM) are refused." }));
     if (S.err.length) w.append(h("ul", { class: "def tnerr", id: "tnerr" }, S.err.map((e) => h("li", { text: e }))));
     if (S.tiles.size) { const tb = h("tbody"); [...S.tiles.values()].forEach((t) => { const rm = h("button", { class: "btn g", type: "button", text: "Remove" }); rm.onclick = () => { S.tiles.delete(t.lat0 + "," + t.lon0); S.ran = false; EV.render(); }; tb.append(h("tr", null, [t.name, `${T.tileName(t.lat0, t.lon0)} (${t.lat0} to ${t.lat0 + 1} N, ${t.lon0} to ${t.lon0 + 1} E)`, (t.bytes / 1e6).toFixed(1) + " MB", t.voids + " void samples", t.num ? ".num loaded" : "no .num"].map((x) => h("td", { text: x })), h("td", null, rm))); }); w.append(h("div", { class: "ewtw" }, h("table", { class: "ewt", id: "tntiles" }, h("thead", null, h("tr", null, ["File", "Tile", "Size", "Voids", "Source layer", ""].map((x) => h("th", { text: x })))), tb))); }
     if (S.tiles.size > 6) w.append(h("p", { class: "def", text: "Many tiles are loaded; each uses about 26 MB (plus 13 MB for a .num). Remove tiles you no longer need." }));
