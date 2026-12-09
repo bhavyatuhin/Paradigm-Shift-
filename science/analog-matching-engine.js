@@ -432,6 +432,12 @@
       evidenceCoverage: { weighted: r6(wCov), required: r6(reqCov), scored: scoredCount, total: profile.features.length, formula: 'sum(weights of scored features) / sum(weights of all weighted features in the profile)', missing: features.filter(function (r) { return r.state !== 'scored' && r.state !== 'informational'; }).map(function (r) { return { feature: r.feature, state: r.state, reason: r.reason }; }), sufficient: insufficient.length === 0, insufficientReasons: insufficient },
       dataQuality: { level: qlevel, rule: 'adequate = every scored feature is observed/derived/reported with known uncertainty, time and resolution and no flags; limited = any flag; illustrative = synthetic/illustrative data used; none = nothing scored', flagCounts: qFlags, counts: { usable: gated.filter(function (g) { return g.state === 'usable'; }).length, missing: missing.length, invalid: invalid.length } },
       missionSuitability: { status: violated.length ? 'fails_constraint' : (notAssess.length || !cons.length ? (cons.length ? 'constraints_not_fully_assessed' : 'no_constraints_defined') : 'meets_documented_constraints'), constraints: cons, note: 'Refers only to the profile\'s documented hard constraints. It is not a statement that the site is suitable for a mission.' },
+      terrainDistributionEvidence: cand.terrainDistributionEvidence && isObj(cand.terrainDistributionEvidence) ? {
+        role: 'independent_diagnostic_not_scored',
+        slope: cand.terrainDistributionEvidence.slope ? clone(cand.terrainDistributionEvidence.slope) : null,
+        ruggedness: cand.terrainDistributionEvidence.ruggedness ? clone(cand.terrainDistributionEvidence.ruggedness) : null,
+        note: 'Physical distribution distances are independent diagnostics. They are not converted to closeness, do not contribute to weighted similarity, evidence coverage, or candidate ranking.'
+      } : null,
       features: features, invalidObservations: invalid.map(function (x) { return { id: x.id, feature: x.feature, codes: x.codes, messages: x.messages }; }),
       provenance: sc.map(function (r) { return r.observation; }).concat(features.filter(function (r) { return r.state !== 'scored' && r.observation; }).map(function (r) { return r.observation; })).map(function (o) { return { observationId: o.id, datasetId: o.datasetId, sourceUrl: o.sourceUrl, dataStatus: o.dataStatus, synthetic: o.synthetic }; }) };
     res.whyMightBeWrong = whyWrong(profile, res, sc);
@@ -486,7 +492,7 @@
     var counts = {}; results.forEach(function (r) { counts[r.status] = (counts[r.status] || 0) + 1; });
     return { ok: true, engine: { name: 'analog-matching-engine', version: VERSION, resultSchema: RESULT_SCHEMA, dataCoreVersion: Core.VERSION },
       profile: { id: profile.profileId, version: profile.version, status: profile.status, title: profile.title, body: profile.body, researchQuestion: profile.researchQuestion || null, validation: { warnings: pv.warnings } },
-      configuration: config, inputFingerprint: fingerprint({ profile: profile, options: opts, candidates: cands.map(function (c) { return { id: c.id, observations: c.observations }; }) }),
+      configuration: config, inputFingerprint: fingerprint({ profile: profile, options: opts, candidates: cands.map(function (c) { return { id: c.id, observations: c.observations, terrainDistributionEvidence: c.terrainDistributionEvidence || null }; }) }),
       results: results, ranking: ranking, scenarioRanking: scenarioRanking, summary: { candidates: results.length, counts: counts, ranked: ranking.length, scenarioRanked: scenarioRanking.length },
       notes: ['Scores are closeness values under the stated profile; they are not probabilities and not validated.', 'Missing, invalid, conflicting, stale and non-evidence features are never scored as zero.'].concat(pv.warnings.map(function (w) { return w.message; })) };
   }
