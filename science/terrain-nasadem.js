@@ -35,6 +35,68 @@
   }
   function parseNum(buf, name) { var t = parseTileName(name); if (!t) return { ok: false, error: "The .num file name must contain the tile corner." }; if (!(buf instanceof ArrayBuffer) || buf.byteLength !== N * N) return { ok: false, error: "A .num tile is expected to be " + N * N + " bytes (8-bit, 3601 x 3601); this file is " + (buf && buf.byteLength) + "." }; return { ok: true, lat0: t.lat0, lon0: t.lon0, num: new Uint8Array(buf) }; }
 
+  function validateNasademManifest(manifest, importedFiles) {
+    function fail(reason) { return { ok: false, reason: reason, verifiedTiles: [] }; }
+    if (!manifest || manifest.schema !== "paradigm-shift.nasadem-source-manifest" || manifest.schemaVersion !== "1.0.0") return fail("Unsupported NASADEM source-manifest schema or version.");
+    var d = manifest.dataset || {};
+    if (d.shortName !== "NASADEM_HGT" || d.version !== "001" || d.collectionConceptId !== "C2763264762-LPCLOUD" ||
+        d.doi !== "10.5067/MEaSUREs/NASADEM/NASADEM_HGT.001" || d.verticalReference !== "EGM96 geoid" ||
+        d.elevationUnit !== "m" || d.nativeGrid !== "3601 x 3601 samples per 1-degree tile at 1 arc-second posting") {
+      return fail("Manifest dataset identity, version, grid, units or vertical reference does not match NASADEM_HGT V001.");
+    }
+    if (!Array.isArray(manifest.tiles) || !manifest.tiles.length) return fail("Manifest contains no verified HGT/NUM tile records.");
+    var byName = new Map(), tileByName = new Map(), verifiedTiles = [];
+    manifest.tiles.forEach(function (tile) {
+      if (!tile || typeof tile.tile !== "string" || !/^[ns]\\d{2}[ew]\\d{3}$/i.test(tile.tile)) throw new Error("Manifest contains an invalid tile key.");
+      var sf = tile.sourceFiles || {}, q = tile.quality || {}, grid = tile.grid || {};
+      if (grid.rows !== 3601 || grid.columns !== 3601) throw new Error("Manifest tile " + tile.tile + " does not declare a 3601 x 3601 grid.");
+      ["hgt", "num"].forEach(function (role) {
+        var f = sf[role];
+        if (!f || typeof f.name !== "string" || !Number.isInteger(f.bytes) ||
+            !/^[a-f0-9]{64}$/i.test(String(f.sha256 || ""))) throw new Error("Manifest tile " + tile.tile + " has incomplete " + role.toUpperCase() + " file provenance.");
+        if (role === "hgt" && f.bytes !== 3601 * 3601 * 2) throw new Error("Manifest HGT byte length is invalid for " + tile.tile + ".");
+        if (role === "num" && f.bytes !== 3601 * 3601) throw new Error("Manifest NUM byte length is invalid for " + tile.tile + ".");
+        var name = f.name.split(/[\\/]/).pop().toLowerCase();
+        if (byName.has(name)) throw new Error("Manifest contains duplicate source filename " + f.name + ".");
+        byName.set(name, { file: f, role: role, tile: tile.tile });
+        tileByName.set(name, tile.tile);
+      });
+      var classes = q.numClassCounts || {}, classTotal = Object.keys(classes).reduce(function (sum, key) {
+        var value = Number(classes[key]); if (!Number.isInteger(value) || value < 0) throw new Error("Manifest contains invalid NUM class counts for " + tile.tile + ".");
+        return sum + value;
+      }, 0);
+      var srtmCount = Object.keys(classes).reduce(function (sum, key) { var n = Number(key); return sum + (n >= 1 && n <= 23 ? Number(classes[key]) : 0); }, 0);
+      var valid = q.srtmSourceCellsWithNonVoidElevation, voids = q.srtmSourceVoidCells, declared = q.srtmSourceCellsNum1To23;
+      if (classTotal !== 3601 * 3601 || srtmCount !== declared || !Number.isInteger(valid) || !Number.isInteger(voids) ||
+          valid < 0 || voids < 0 || valid + voids !== declared || declared > 3601 * 3601) {
+        throw new Error("Manifest NUM histogram and conservative SRTM cell counts do not reconcile for " + tile.tile + ".");
+      }
+      if (Math.abs(q.srtmValidElevationFractionOfWholeTile - valid / (3601 * 3601)) > 1e-12) throw new Error("Manifest valid-cell fraction does not reconcile for " + tile.tile + ".");
+    });
+    var files = Array.isArray(importedFiles) ? importedFiles : [];
+    if (!files.length) return fail("Import the HGT and NUM files described by the manifest before verification.");
+    var seen = new Map();
+    files.forEach(function (actual) {
+      var name = String(actual && actual.file || "").split(/[\\/]/).pop().toLowerCase(), expected = byName.get(name);
+      if (!expected) throw new Error("Imported file " + name + " is not listed in the NASADEM source manifest.");
+      if (seen.has(name)) throw new Error("Imported source file " + name + " is duplicated.");
+      if (actual.bytes !== expected.file.bytes || String(actual.sha256 || "").toLowerCase() !== expected.file.sha256.toLowerCase()) {
+        throw new Error("Imported " + expected.role.toUpperCase() + " file " + name + " does not match the manifest byte length and SHA-256 checksum.");
+      }
+      seen.set(name, actual);
+    });
+    var tileKeys = Array.from(new Set(files.map(function (f) { return tileByName[String(f.file).split(/[\\/]/).pop().toLowerCase()]; })));
+    tileKeys.forEach(function (key) {
+      var record = manifest.tiles.find(function (t) { return t.tile.toLowerCase() === key; });
+      var hgtName = record.sourceFiles.hgt.name.split(/[\\/]/).pop().toLowerCase();
+      var numName = record.sourceFiles.num.name.split(/[\\/]/).pop().toLowerCase();
+      if (!seen.has(hgtName) || !seen.has(numName)) throw new Error("Tile " + key + " must be imported as a complete HGT/NUM pair.");
+      verifiedTiles.push(key);
+    });
+    if (!verifiedTiles.length) return fail("No complete HGT/NUM source pair was verified.");
+    return { ok: true, reason: null, verifiedTiles: verifiedTiles.sort() };
+  }
+
   /* ------------------------------------------------------------ sites CSV */
   function splitCsv(line) { var out = [], cur = "", q = false; for (var i = 0; i < line.length; i++) { var c = line[i]; if (q) { if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; } else if (c === '"') q = true; else if (c === ",") { out.push(cur); cur = ""; } else cur += c; } out.push(cur); return out.map(function (x) { return x.trim(); }); }
   function parseSitesCsv(text) {
@@ -258,7 +320,7 @@
   function tileName(lat, lon) { var la = Math.floor(lat), lo = Math.floor(lon); return (la < 0 ? "s" : "n") + String(Math.abs(la)).padStart(2, "0") + (lo < 0 ? "w" : "e") + String(Math.abs(lo)).padStart(3, "0"); }
   function provenance(site, tiles, used, opts, now) {
     return { dataset: DATASET.name, datasetId: "NASADEM-HGT-V001", body: "Earth", coordinateSystem: "WGS84 geographic latitude/longitude (SRTM HGT convention)", provider: DATASET.provider, version: DATASET.version, doi: DATASET.doi, sourceUrl: DATASET.sourceUrl, spatialResolution: DATASET.resolution, crs: DATASET.crs, verticalDatum: DATASET.verticalDatum, acquisition: DATASET.acquisition, timeStart: "2000-02-11", timeEnd: "2000-02-21", importedOn: now,
-      retrieval: "user-imported file(s); nothing was fetched by this application", tilesUsed: used, numLayerLoaded: tiles.length > 0 && tiles.every(function (t) { return !!t.num; }), sourceFiles: tiles.filter(function (t) { return used.indexOf(t.name) !== -1; }).reduce(function (all, t) { return all.concat(t.sourceFiles || []); }, []), siteCoordinates: { lat: site.lat, lon: site.lon }, footprint: "circle, radius " + site.radiusKm + " km" + (site.radiusDefaulted ? " (default; the file gave none)" : ""),
+      retrieval: "user-imported file(s); nothing was fetched by this application", tilesUsed: used, numLayerLoaded: tiles.length > 0 && tiles.every(function (t) { return !!t.num; }), sourceFiles: usedTiles.reduce(function (all, t) { return all.concat(t.sourceFiles || []); }, []), sourceManifestSchema: manifestConsistent ? verifiedTiles[0].sourceManifest.schema : null, sourceManifestSha256: manifestConsistent ? verifiedTiles[0].sourceManifest.sha256 : null, siteCoordinates: { lat: site.lat, lon: site.lon }, footprint: "circle, radius " + site.radiusKm + " km" + (site.radiusDefaulted ? " (default; the file gave none)" : ""),
       processing: "Nearest 1-arc-second NASADEM_HGT raster value at the site centre; this is a value in a processed DEM product, not an in-situ observation. Footprint metrics: statistics over valid sample centres inside the footprint. Slope: Horn (1981) 3 x 3 finite differences with ellipsoidal ground spacing at each row; slope is calculated at every native grid sample using the configured physical derivative baseline. The Riley-style ruggedness index uses the same scale-specific 8-neighbour stencil. Voids (-32768) and cells in tiles that are not loaded are excluded and counted, never replaced by zero.",
       minCoverage: opts && opts.minCoverage === undefined ? 0.9 : opts && opts.minCoverage, limitations: DATASET.limitations };
   }
@@ -294,7 +356,7 @@
         feature: metric.feature,
         measurement: { value: value, unit: metric.unit, method: method },
         dataStatus: "derived",
-        provenance: { sourceName: p.dataset, datasetId: sourceId, sourceUrl: p.sourceUrl || undefined, doi: p.doi || undefined, verticalDatum: p.verticalDatum || undefined, numLayerLoaded: p.numLayerLoaded === true, countMask: p.countMask || undefined, resampling: p.resampling || undefined, minCoverage: p.minCoverage, sourceFiles: p.sourceFiles || [], accessedAt: now || p.importedOn || undefined, sourceManifestSchema: p.sourceManifestSchema || undefined, dataSemantics: p.dataSemantics || undefined, outputGridChecksum: p.outputGridChecksum || undefined },
+        provenance: { sourceName: p.dataset, datasetId: sourceId, sourceUrl: p.sourceUrl || undefined, doi: p.doi || undefined, verticalDatum: p.verticalDatum || undefined, numLayerLoaded: p.numLayerLoaded === true, countMask: p.countMask || undefined, resampling: p.resampling || undefined, minCoverage: p.minCoverage, sourceManifestSchema: p.sourceManifestSchema || undefined, sourceManifestSha256: p.sourceManifestSha256 || undefined, sourceFiles: p.sourceFiles || [], accessedAt: now || p.importedOn || undefined, sourceManifestSchema: p.sourceManifestSchema || undefined, dataSemantics: p.dataSemantics || undefined, outputGridChecksum: p.outputGridChecksum || undefined },
         processingHistory: [
           { step: "import", description: "user-imported raster/grid: " + ((p.tilesUsed || []).join(", ") || p.dataset) },
           { step: "sample", description: "site " + site.lat + ", " + site.lon + "; footprint " + p.footprint },
@@ -344,7 +406,7 @@
     if (!pa.resampling || !pb.resampling || pa.resampling.method !== pb.resampling.method) return { ok: false, state: "incompatible_resampling_method", reason: "Both grids must use the same explicit area-aggregation method before their terrain distributions are compared." };
     if (pa.resampling.minSourceCoverage !== pb.resampling.minSourceCoverage || pa.minCoverage !== pb.minCoverage) return { ok: false, state: "incompatible_coverage_policy", reason: "Both grids must use the same explicit minimum source-cell area coverage and minimum footprint coverage thresholds." };
     function hasVerifiedSourceQuality(p) {
-      if (p.body === "Earth") return p.numLayerLoaded === true && p.resampling.qualityPolicy === "NASADEM_NUM_SRTM_1_23_ONLY" && Array.isArray(p.sourceFiles) && p.sourceFiles.length > 0 && p.sourceFiles.every(function (f) { return typeof f.sha256 === "string" && /^[a-f0-9]{64}$/i.test(f.sha256); });
+      if (p.body === "Earth") return p.numLayerLoaded === true && p.resampling.qualityPolicy === "NASADEM_NUM_SRTM_1_23_ONLY" && p.sourceManifestSchema === "paradigm-shift.nasadem-source-manifest" && /^[a-f0-9]{64}$/i.test(String(p.sourceManifestSha256 || "")) && Array.isArray(p.sourceFiles) && p.sourceFiles.length > 0 && p.sourceFiles.every(function (f) { return f.manifestVerified === true && typeof f.sha256 === "string" && /^[a-f0-9]{64}$/i.test(f.sha256); });
       var mask = p.countMask, files = p.sourceFiles;
       return !!mask && Number.isFinite(mask.validFraction) && mask.validFraction > 0 &&
         Number.isFinite(mask.minimumObservationsPerBin) && Array.isArray(files) && files.length > 0 &&
@@ -381,5 +443,5 @@
         sourceQualityPolicies: [pa.resampling.qualityPolicy, pb.resampling.qualityPolicy], footprintCoverageThresholds: [pa.minCoverage, pb.minCoverage], sourceCellCoverageThresholds: [pa.resampling.minSourceCoverage, pb.resampling.minSourceCoverage], footprintCoverageFractions: [a.coverage && a.coverage.fraction, b.coverage && b.coverage.fraction], meanSourceCellCoverage: [a.coverage && a.coverage.meanSourceCellCoverage, b.coverage && b.coverage.meanSourceCellCoverage] },
       interpretation: "A physical distribution distance, not a 0-1 similarity score, probability, confidence interval or analog validation. Spatial autocorrelation and unequal sample counts are not converted into independent-sample uncertainty." };
   }
-  return { compareTerrainDistributions: compareTerrainDistributions, resampleGrid: resampleGrid, analyseSiteAtScale: analyseSiteAtScale, analysePlanetSiteAtScale: analysePlanetSiteAtScale, RADII: RADII, parseAscGrid: parseAscGrid, planetGrid: planetGrid, analysePlanetSite: analysePlanetSite, analyseGrid: analyseGrid, N: N, VOID: VOID, DATASET: DATASET, ADAPTERS: ADAPTERS, METRICS: METRICS, cellSizeM: cellSizeM, parseTileName: parseTileName, parseHgt: parseHgt, parseNum: parseNum, parseSitesCsv: parseSitesCsv, analyseSite: analyseSite, tileName: tileName, registerFeatures: registerFeatures, observationsFor: observationsFor, buildProfile: buildProfile, toCSV: toCSV, toJSON: toJSON, csvTemplate: csvTemplate, _sampler: makeSampler };
+  return { validateNasademManifest: validateNasademManifest, compareTerrainDistributions: compareTerrainDistributions, resampleGrid: resampleGrid, analyseSiteAtScale: analyseSiteAtScale, analysePlanetSiteAtScale: analysePlanetSiteAtScale, RADII: RADII, parseAscGrid: parseAscGrid, planetGrid: planetGrid, analysePlanetSite: analysePlanetSite, analyseGrid: analyseGrid, N: N, VOID: VOID, DATASET: DATASET, ADAPTERS: ADAPTERS, METRICS: METRICS, cellSizeM: cellSizeM, parseTileName: parseTileName, parseHgt: parseHgt, parseNum: parseNum, parseSitesCsv: parseSitesCsv, analyseSite: analyseSite, tileName: tileName, registerFeatures: registerFeatures, observationsFor: observationsFor, buildProfile: buildProfile, toCSV: toCSV, toJSON: toJSON, csvTemplate: csvTemplate, _sampler: makeSampler };
 }));
