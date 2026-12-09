@@ -48,7 +48,7 @@
     if (!Array.isArray(manifest.tiles) || !manifest.tiles.length) return fail("Manifest contains no verified HGT/NUM tile records.");
     var byName = new Map(), tileByName = new Map(), verifiedTiles = [];
     manifest.tiles.forEach(function (tile) {
-      if (!tile || typeof tile.tile !== "string" || !/^[ns]\\d{2}[ew]\\d{3}$/i.test(tile.tile)) throw new Error("Manifest contains an invalid tile key.");
+      if (!tile || typeof tile.tile !== "string" || !/^[ns]\d{2}[ew]\d{3}$/i.test(tile.tile)) throw new Error("Manifest contains an invalid tile key.");
       var sf = tile.sourceFiles || {}, q = tile.quality || {}, grid = tile.grid || {};
       if (grid.rows !== 3601 || grid.columns !== 3601) throw new Error("Manifest tile " + tile.tile + " does not declare a 3601 x 3601 grid.");
       ["hgt", "num"].forEach(function (role) {
