@@ -29,11 +29,11 @@
       software: { engine: analysis.engine, note: 'versions of the modules that produced this analysis' },
       researchQuestion: analysis.profile.researchQuestion, profile: { id: analysis.profile.id, version: analysis.profile.version, status: analysis.profile.status, title: analysis.profile.title, body: analysis.profile.body },
       datasetInventory: Object.keys(datasets).sort().map(function (k) { return datasets[k]; }),
-      methods: { comparison: 'Per-feature closeness = max(0, 1 - distance/tolerance) (triangular kernel), distance measured to a target value, interval or one-sided limit in canonical units.', aggregation: 'Weighted mean of closeness over SCORED features only; weights are profile weights.', missingData: 'Missing, invalid, incompatible, conflicting, stale or non-evidence features are not scored and are never zero.', separation: 'Similarity, evidence coverage, data quality and mission suitability are reported separately.' },
+      methods: { comparison: 'Per-feature closeness = max(0, 1 - distance/tolerance) (triangular kernel), distance measured to a target value, interval or one-sided limit in canonical units.', aggregation: 'Weighted mean of closeness over SCORED features only; weights are profile weights.', terrainDistributions: 'When supplied, slope and Riley TRI Wasserstein-1 distances are preserved as independent physical diagnostics. They are not converted to similarity, are not weighted, and do not affect evidence coverage or ranking.', missingData: 'Missing, invalid, incompatible, conflicting, stale or non-evidence features are not scored and are never zero.', separation: 'Similarity, evidence coverage, data quality, terrain distribution diagnostics and mission suitability are reported separately.' },
       unitsAndNormalization: Object.keys(units).sort().map(function (k) { return { key: k, conversion: units[k] }; }),
       eligibility: { constraints: analysis.configuration.minimumEvidence, hardConstraintsByCandidate: cands.map(function (c) { return { candidateId: c.candidateId, suitability: c.missionSuitability.status, constraints: c.missionSuitability.constraints }; }) },
       configuration: analysis.configuration, inputFingerprint: analysis.inputFingerprint, ranking: analysis.ranking || [], scenarioRanking: analysis.scenarioRanking || [],
-      candidates: cands.map(function (c) { return { candidateId: c.candidateId, name: c.name, status: c.status, rank: c.rank || null, similarity: c.similarity, evidenceCoverage: c.evidenceCoverage, dataQuality: c.dataQuality, missionSuitability: { status: c.missionSuitability.status }, features: c.features, provenance: c.provenance, explanation: c.explanation, whyThisMatchMightBeWrong: c.whyMightBeWrong }; }),
+      candidates: cands.map(function (c) { return { candidateId: c.candidateId, name: c.name, status: c.status, rank: c.rank || null, similarity: c.similarity, evidenceCoverage: c.evidenceCoverage, dataQuality: c.dataQuality, missionSuitability: { status: c.missionSuitability.status }, features: c.features, terrainDistributionEvidence: c.terrainDistributionEvidence || null, provenance: c.provenance, explanation: c.explanation, whyThisMatchMightBeWrong: c.whyMightBeWrong }; }),
       qualityControl: qc,
       limitations: analysis.notes.concat(['No candidate in this report is a confirmed discovery or a validated analog.']),
       reproducibility: { statement: 'Re-running the engine with the same profile, options and observations reproduces this result exactly. The fingerprint hashes those inputs.', fingerprint: analysis.inputFingerprint, options: analysis.configuration.options },
@@ -49,12 +49,28 @@
       rows.push([c.candidateId, c.status, f.feature, f.role, f.state, f.weight, cm.observedCanonical !== undefined ? cm.observedCanonical : o.value, o.unit, o.original && o.original.value, o.original && o.original.unit, cm.target !== undefined ? JSON.stringify(cm.target) : '', cm.targetUnit, cm.tolerance ? cm.tolerance.value : '', f.closeness, ci.low, ci.high, f.contribution ? f.contribution.points : '', o.id, o.datasetId, o.dataStatus, (f.flags || []).join(';'), f.reason || '']); }); });
     return csv(rows);
   }
+  function terrainDistributionRowsCSV(analysis) {
+    var rows = [['candidateId', 'metric', 'state', 'unit', 'wasserstein1', 'medianDifference', 'sampleCountCandidate', 'sampleCountReference', 'bodyCandidate', 'bodyReference', 'datasetCandidate', 'datasetReference', 'footprintRadiusM', 'support', 'reason', 'interpretation']];
+    (analysis.results || []).forEach(function (c) {
+      var evidence = c.terrainDistributionEvidence || {};
+      ['slope', 'ruggedness'].forEach(function (metric) {
+        var d = evidence[metric];
+        if (!d) return;
+        var counts = d.sampleCounts || [], bodies = d.bodies || [], datasets = d.sourceDatasets || [];
+        rows.push([c.candidateId, metric, d.state || (d.ok ? 'comparable_distribution_distance' : 'not_comparable'),
+          d.unit, d.wasserstein1, d.medianDifference, counts[0], counts[1], bodies[0], bodies[1],
+          datasets[0], datasets[1], d.footprintRadiusM, d.support ? JSON.stringify(d.support) : '',
+          d.reason || '', d.interpretation || d.method || '']);
+      });
+    });
+    return csv(rows);
+  }
   function rankingCSV(analysis) {
     var rows = [['rank', 'candidateId', 'name', 'status', 'similarity', 'evidenceCoverageWeighted', 'dataQuality', 'missionSuitability']];
     analysis.ranking.forEach(function (r) { var c = analysis.results.filter(function (x) { return x.candidateId === r.candidateId; })[0]; rows.push([r.rank, r.candidateId, r.name, r.status, r.similarity, c.evidenceCoverage.weighted, c.dataQuality.level, c.missionSuitability.status]); });
     analysis.results.filter(function (c) { return !c.rank; }).forEach(function (c) { rows.push(['', c.candidateId, c.name, c.status, '', c.evidenceCoverage.weighted, c.dataQuality.level, c.missionSuitability.status]); });
     return csv(rows);
   }
-  return { VERSION: '0.1.0', buildReport: buildReport, toJSON: toJSON, featureRowsCSV: featureRowsCSV, rankingCSV: rankingCSV, _csv: csv };
+  return { VERSION: '0.1.0', buildReport: buildReport, toJSON: toJSON, featureRowsCSV: featureRowsCSV, terrainDistributionRowsCSV: terrainDistributionRowsCSV, rankingCSV: rankingCSV, _csv: csv };
 }));
 
