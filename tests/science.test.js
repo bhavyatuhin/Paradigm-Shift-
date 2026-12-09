@@ -1018,3 +1018,51 @@ test('planetary grids reject missing product radius and unconverted raw units', 
   wrongLatitude.latitudeType = 'planetographic';
   assert.throws(() => Terrain.planetGrid(parsed.grid, wrongLatitude), /planetocentric latitude/);
 });
+
+
+test('NASADEM acquisition manifest validates dataset identity, NUM histogram, complete paired files and checksums', () => {
+  const shaHgt = 'a'.repeat(64), shaNum = 'b'.repeat(64);
+  const cells = 3601 * 3601;
+  const manifest = {
+    schema: 'paradigm-shift.nasadem-source-manifest',
+    schemaVersion: '1.0.0',
+    dataset: {
+      shortName: 'NASADEM_HGT', version: '001',
+      collectionConceptId: 'C2763264762-LPCLOUD',
+      doi: '10.5067/MEaSUREs/NASADEM/NASADEM_HGT.001',
+      verticalReference: 'EGM96 geoid', elevationUnit: 'm',
+      nativeGrid: '3601 x 3601 samples per 1-degree tile at 1 arc-second posting'
+    },
+    tiles: [{
+      tile: 'n00e000',
+      grid: { rows: 3601, columns: 3601 },
+      sourceFiles: {
+        hgt: { name: 'NASADEM_HGT_n00e000.hgt', bytes: cells * 2, sha256: shaHgt },
+        num: { name: 'NASADEM_HGT_n00e000.num', bytes: cells, sha256: shaNum }
+      },
+      quality: {
+        numClassCounts: { '1': cells - 2, '250': 1, '0': 1 },
+        srtmSourceCellsNum1To23: cells - 2,
+        srtmSourceCellsWithNonVoidElevation: cells - 3,
+        srtmSourceVoidCells: 1,
+        srtmValidElevationFractionOfWholeTile: (cells - 3) / cells
+      }
+    }]
+  };
+  const files = [
+    { file: 'NASADEM_HGT_n00e000.hgt', bytes: cells * 2, sha256: shaHgt },
+    { file: 'NASADEM_HGT_n00e000.num', bytes: cells, sha256: shaNum }
+  ];
+  const valid = Terrain.validateNasademManifest(manifest, files);
+  assert.equal(valid.ok, true);
+  assert.deepEqual(valid.verifiedTiles, ['n00e000']);
+  assert.equal(Terrain.validateNasademManifest(manifest, files.slice(0, 1)).ok, false);
+  assert.equal(Terrain.validateNasademManifest(manifest, files.map((f, i) => i ? f : { ...f, sha256: 'c'.repeat(64) })).ok, false);
+  const altered = structuredClone(manifest);
+  altered.dataset.verticalReference = 'WGS84 ellipsoid';
+  assert.equal(Terrain.validateNasademManifest(altered, files).ok, false);
+  const inconsistent = structuredClone(manifest);
+  inconsistent.tiles[0].quality.numClassCounts['1'] -= 1;
+  assert.equal(Terrain.validateNasademManifest(inconsistent, files).ok, false);
+});
+
