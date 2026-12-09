@@ -39,7 +39,7 @@
   'use strict';
   var Core = deps.Core, Unc = deps.Unc, Temp = deps.Temp, Prov = deps.Prov;
   if (!Core) throw new Error('analog-matching-engine.js needs analog-data-core.js to be loaded first.');
-  var VERSION = '0.1.0', RESULT_SCHEMA = '1.0';
+  var VERSION = '0.2.0', RESULT_SCHEMA = '1.1';
   var REAL_STATUSES = ['observed', 'derived', 'reported'];           // evidence classes that count as real evidence
   var NON_EVIDENCE = ['simulated', 'illustrative', 'unknown'];
   var TRUSTED_TARGET_STATUSES = ['reported', 'researcher_supplied', 'verified'];
