@@ -103,3 +103,12 @@ The real-data discovery workspace now passes each candidate's independently comp
 **These distances are not scores.** They are explicitly marked `independent_diagnostic_not_scored`; they do not enter weighted similarity, feature weights, evidence coverage, uncertainty intervals, scientific ranking, or scenario ordering. The scalar-mean target workflow remains a separate researcher-specified comparison and is not silently replaced by distribution matching. A future validated normalization/decision rule would be required before any combined terrain score could be justified.
 
 The distance remains an approximation based on 21 equally spaced empirical quantiles. Sample counts are reported, but no confidence interval is inferred: spatial autocorrelation, effective sample size and unequal-sample uncertainty are not yet modelled. A successful comparison means only that the declared source-quality and physical-support gates passed and a physical distance was calculated; it does not validate the site as a planetary analog.
+
+
+## NASADEM source acquisition boundary
+
+`tools/fetch_nasadem.py` retrieves NASADEM_HGT V001 granules for an explicitly researcher-selected WGS84 bounding box using NASA CMR and the optional `earthaccess` client. It preserves downloaded granule archives, extracts paired HGT/NUM source files without modifying their raster bytes, verifies the 3601 × 3601 dimensions and tile-corner pairing, computes SHA-256 hashes, and writes a versioned source manifest with NUM class counts and independently decoded big-endian HGT samples.
+
+The conservative source policy admits only NUM classes 1–23 with non-void HGT values. Water, all other source/fill classes, interpolation, quad-edge averaging, ERROR and missing quality classes are excluded from this comparison subset but remain visible in the quality histogram. HGT merged elevations are metres relative to EGM96. The acquisition utility does not select the research footprint, reproject, resample or calculate terrain metrics; paired source tiles are imported into the existing `EAETerrain` parser and common-scale analysis workflow.
+
+A real NASA Earthdata-authenticated retrieval and footprint-level integration check remain outstanding. Unit tests of the acquisition utility use small synthetic byte fixtures only.
