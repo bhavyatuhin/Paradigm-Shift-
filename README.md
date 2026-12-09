@@ -15,6 +15,7 @@
 - Terrain derivatives that record native cell spacing, requested physical baseline, achieved directional baselines and output sampling spacing.
 - Explicit metadata gates for imported planetary geographic grids.
 - A narrow, label-driven MOLA MEGDR 128 px/degree PDS3 crop converter. It requires paired MEGT elevation and MEGC observation-count products, validates their metadata and geometry, masks bins below the stated count threshold, and writes a checksum/provenance manifest.
+- A NASADEM_HGT V001 acquisition and verification utility using NASA CMR via `earthaccess`. It retrieves paired HGT/NUM tiles for an explicitly researcher-selected bounding box, checks binary dimensions and tile pairing, records SHA-256 checksums and NUM class counts, and emits a versioned provenance manifest.
 - Browser-side NASA POWER and Open-Meteo climate adapters with strict unit checks. Open-Meteo is pinned to ERA5; monthly/daily candidate comparisons require the same complete 2015–2024 window, and missing daily precipitation is not prorated.
 - Regression tests and GitHub Actions for the scientific modules, inline application syntax, climate-source contracts and MOLA converter.
 
@@ -25,7 +26,8 @@ This is **not** a validated planetary site-selection system.
 - The default global scan remains illustrative/simulated. Its candidate scores and highlighted cells are not real discoveries.
 - Real-data discovery is a separate workflow. NASA POWER and Open-Meteo values are reanalysis/model outputs, not direct station or satellite measurements at each requested coordinate.
 - Live NASA POWER and Open-Meteo response shapes have not yet been independently verified end-to-end from the browser. The source adapters reject responses that do not meet their current contracts.
-- No real NASADEM, MOLA or LOLA tile has yet been processed and checked as an integration fixture in this branch. Current terrain and PDS converter tests use synthetic test fixtures only.
+- A real MOLA MEGDR/MEGC crop has been processed and independently checked against its source binary files. The tested Olympus Mons footprint fails the strict 90% valid-coverage requirement; no strict footprint terrain metric is reported.
+- The NASADEM acquisition utility has automated synthetic-fixture tests, but a real Earthdata-authenticated HGT/NUM retrieval and independent verification for a research-selected footprint remain outstanding. The utility admits only NUM classes 1–23 with non-void elevations to the conservative SRTM-source comparison subset; other classes remain counted but excluded.
 - The MOLA converter supports only the documented MOLA MEGDR 128 px/degree PDS3 MEGT/MEGC product form. It does not yet support PDS4 labels, LOLA products, projected polar grids or automatic browser import of manifests.
 - Numeric LOLA terrain import is not implemented. Planetary map layers are visual context, not numeric elevation.
 - Earth and Mars temperature are not scored against each other until the measurands and temporal/spatial support are compatible. A terrestrial UNEP aridity index is not treated as a validated Mars dryness measure.
@@ -36,7 +38,7 @@ Read:
 - [Scientific baseline audit](docs/SCIENTIFIC_AUDIT.md)
 - [Scientific rebuild plan](docs/SCIENTIFIC_REBUILD_PLAN.md)
 - [Science module notes](science/README.md)
-- [MOLA converter instructions and supported product scope](tools/README.md)
+- [NASADEM acquisition and MOLA converter instructions](tools/README.md)
 
 ## Run the tests
 
