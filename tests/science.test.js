@@ -538,6 +538,56 @@ test('hard constraints do not use one arbitrarily selected consistent replicate'
   assert.match(result.results[0].missionSuitability.constraints[0].reason, /no declared aggregation model/);
 });
 
+test('terrain distribution distances enter candidate analysis as independent evidence, never as score inputs', () => {
+  const profile = makeProfile();
+  const observations = [makeObservation({
+    uncertainty: { value: 0.1, type: 'standard_uncertainty', unit: 'C' }
+  })];
+  const baseline = Matching.evaluate({
+    profile,
+    candidates: [{ id: 'distribution-candidate', observations }],
+    options: {}
+  });
+  const evidence = {
+    slope: {
+      ok: true, state: 'comparable_distribution_distance', metric: 'slope', unit: 'deg',
+      wasserstein1: 1.25, medianDifference: 0.3, sampleCounts: [100, 110],
+      bodies: ['Earth', 'Mars'], sourceDatasets: ['NASADEM', 'MOLA'],
+      footprintRadiusM: 1000, support: { derivativeBaselineXM: 500, derivativeBaselineYM: 500, outputSampleSpacingM: { x: 500, y: 500 } },
+      method: '21-quantile empirical Wasserstein-1 approximation',
+      interpretation: 'Physical distance only; not a probability or similarity score.'
+    },
+    ruggedness: {
+      ok: false, state: 'source_quality_unverified',
+      reason: 'Planetary count-mask provenance is not verified.'
+    }
+  };
+  const integrated = Matching.evaluate({
+    profile,
+    candidates: [{ id: 'distribution-candidate', observations, terrainDistributionEvidence: evidence }],
+    options: {}
+  });
+  const result = integrated.results[0];
+  assert.equal(result.terrainDistributionEvidence.role, 'independent_diagnostic_not_scored');
+  assert.equal(result.terrainDistributionEvidence.slope.wasserstein1, 1.25);
+  assert.equal(result.terrainDistributionEvidence.ruggedness.state, 'source_quality_unverified');
+  assert.equal(result.similarity.value, baseline.results[0].similarity.value);
+  assert.deepEqual(integrated.ranking, baseline.ranking);
+  assert.deepEqual(integrated.scenarioRanking, baseline.scenarioRanking);
+  assert.equal(integrated.inputFingerprint === baseline.inputFingerprint, false,
+    'distribution evidence must be part of the reproducibility fingerprint');
+
+  const report = Report.buildReport(integrated);
+  const json = Report.toJSON(report);
+  const csv = Report.terrainDistributionRowsCSV(integrated);
+  assert.match(json, /independent_diagnostic_not_scored/);
+  assert.match(json, /1.25/);
+  assert.match(csv, /comparable_distribution_distance/);
+  assert.match(csv, /1.25/);
+  assert.match(csv, /source_quality_unverified/);
+  assert.match(csv, /Planetary count-mask provenance is not verified/);
+});
+
 test('report exports are deterministic for identical analysis input', () => {
   const analysis = Matching.evaluate({
     profile: makeProfile(),
