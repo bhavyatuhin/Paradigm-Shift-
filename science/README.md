@@ -95,3 +95,11 @@ The common metric-grid resampler was then exercised on the real MOLA crop at 18.
 A separate diagnostic with the application's strict 0.9 thresholds returned `insufficient_coverage`: only 220 of 1,257 footprint cells were valid (0.17502), and no slope or TRI distribution was reported. This is a real source-data limitation, not a reason to lower the threshold silently. This MOLA crop/site is therefore not eligible for a strict 90%-coverage analog comparison at the tested support. The 0.2 run verifies that the resampling implementation operates on real data; it is not an analog score or validated acceptance threshold.
 
 The live NASA POWER monthly endpoint also returned HTTP 200 for a 2015–2024 test request and the production parser read all ten years. The test point at 0°N, 0°E is an API/parser validation point, not an analog candidate.
+
+## Terrain distribution evidence in candidate analysis
+
+The real-data discovery workspace now passes each candidate's independently computed slope and Riley TRI distribution comparisons into the matching engine as `terrainDistributionEvidence`. The engine retains these diagnostics on the candidate result and includes them in the input fingerprint, JSON report, and dedicated terrain-distribution CSV export. The UI also displays their physical Wasserstein-1 distances and comparability states alongside the candidate's feature evidence.
+
+**These distances are not scores.** They are explicitly marked `independent_diagnostic_not_scored`; they do not enter weighted similarity, feature weights, evidence coverage, uncertainty intervals, scientific ranking, or scenario ordering. The scalar-mean target workflow remains a separate researcher-specified comparison and is not silently replaced by distribution matching. A future validated normalization/decision rule would be required before any combined terrain score could be justified.
+
+The distance remains an approximation based on 21 equally spaced empirical quantiles. Sample counts are reported, but no confidence interval is inferred: spatial autocorrelation, effective sample size and unequal-sample uncertainty are not yet modelled. A successful comparison means only that the declared source-quality and physical-support gates passed and a physical distance was calculated; it does not validate the site as a planetary analog.
