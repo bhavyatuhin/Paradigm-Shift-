@@ -71,6 +71,6 @@
     analysis.results.filter(function (c) { return !c.rank; }).forEach(function (c) { rows.push(['', c.candidateId, c.name, c.status, '', c.evidenceCoverage.weighted, c.dataQuality.level, c.missionSuitability.status]); });
     return csv(rows);
   }
-  return { VERSION: '0.1.0', buildReport: buildReport, toJSON: toJSON, featureRowsCSV: featureRowsCSV, terrainDistributionRowsCSV: terrainDistributionRowsCSV, rankingCSV: rankingCSV, _csv: csv };
+  return { VERSION: '0.2.0', buildReport: buildReport, toJSON: toJSON, featureRowsCSV: featureRowsCSV, terrainDistributionRowsCSV: terrainDistributionRowsCSV, rankingCSV: rankingCSV, _csv: csv };
 }));
 
