@@ -37,6 +37,7 @@
 
   function validateNasademManifest(manifest, importedFiles) {
     function fail(reason) { return { ok: false, reason: reason, verifiedTiles: [] }; }
+    try {
     if (!manifest || manifest.schema !== "paradigm-shift.nasadem-source-manifest" || manifest.schemaVersion !== "1.0.0") return fail("Unsupported NASADEM source-manifest schema or version.");
     var d = manifest.dataset || {};
     if (d.shortName !== "NASADEM_HGT" || d.version !== "001" || d.collectionConceptId !== "C2763264762-LPCLOUD" ||
@@ -95,6 +96,7 @@
     });
     if (!verifiedTiles.length) return fail("No complete HGT/NUM source pair was verified.");
     return { ok: true, reason: null, verifiedTiles: verifiedTiles.sort() };
+    } catch (e) { return fail(e && e.message ? e.message : String(e)); }
   }
 
   /* ------------------------------------------------------------ sites CSV */
