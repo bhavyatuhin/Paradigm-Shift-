@@ -267,7 +267,7 @@ def main(argv: list[str] | None = None) -> int:
                 "selectionMethod": "NASA CMR granule search for NASADEM_HGT V001 intersecting the explicitly supplied bbox",
                 "cmrGranuleConceptIds": granule_concept_ids,
             },
-            "downloadedSourceArchives": source_archives,
+            "downloadedGranuleFiles": source_archives,
             "qualityPolicy": "Only NUM classes 1-23 with non-void HGT values are eligible for conservative SRTM-source terrain comparisons; all other classes are retained in counts but excluded.",
             "tiles": reports,
         }
