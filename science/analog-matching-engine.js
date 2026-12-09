@@ -327,22 +327,27 @@
         original: chosen.measurement.original || { value: chosen.measurement.value, unit: chosen.measurement.unit }, value: r6(chosen.measurement.value), unit: chosen.measurement.unit, conversion: chosen.measurement.conversion || null };
       if (list.length > 1) rec.alternatives = list.filter(function (o) { return o !== chosen; }).map(function (o) { return o.id; }).sort();
       if (cf.conflict === true) { rec.state = 'conflict'; rec.reason = 'Observations disagree beyond their stated uncertainties (' + cf.among.join(', ') + '). They are not averaged; the feature is unresolved and not scored.'; features.push(rec); return; }
-      if (cf.conflict === 'incomparable' || cf.conflict === 'support_unknown' || cf.conflict === 'replicates_consistent') {
+      if (cf.conflict === 'incomparable' || cf.conflict === 'support_unknown' ||
+          cf.conflict === 'replicates_consistent' || cf.conflict === 'consistency_unknown') {
         rec.state = 'incomparable_observations';
         rec.reason = cf.conflict === 'incomparable'
           ? 'Observations have different time periods, spatial support or measurement definitions. No aggregation or arbitrary selection is performed.'
           : cf.conflict === 'support_unknown'
             ? 'Multiple observations lack the metadata needed to establish common support. No aggregation or arbitrary selection is performed.'
-            : 'Observations share declared support and are mutually consistent, but no aggregation model or covariance information is supplied. No record is selected or scored.';
+            : cf.conflict === 'consistency_unknown'
+              ? 'Observations share declared support, but their consistency cannot be checked because one or more uncertainty estimates are missing or unusable. No record is selected or scored.'
+              : 'Observations share declared support and are mutually consistent, but no aggregation model or covariance information is supplied. No record is selected or scored.';
         delete rec.observation;
         delete rec.alternatives;
         rec.observationIds = cf.among;
         rec.supportGroups = cf.supportGroups === undefined ? null : cf.supportGroups;
-        rec.flags.push(cf.conflict === 'incomparable' ? 'observation_support_differs' : (cf.conflict === 'support_unknown' ? 'observation_support_unknown' : 'replicate_aggregation_required'));
+        rec.flags.push(cf.conflict === 'incomparable' ? 'observation_support_differs'
+          : cf.conflict === 'support_unknown' ? 'observation_support_unknown'
+            : cf.conflict === 'consistency_unknown' ? 'observation_consistency_unknown'
+              : 'replicate_aggregation_required');
         features.push(rec);
         return;
       }
-      if (cf.conflict === 'consistency_unknown') rec.flags.push('multiple_observations_consistency_unknown');
       if (f.requiresTimePeriod && !(chosen.time && chosen.time.start && chosen.time.end)) {
         rec.state = 'time_support_unknown';
         rec.reason = 'This feature requires an explicit start and end date. A climatology or period-unknown value cannot be treated as a comparable time-period measurement.';
