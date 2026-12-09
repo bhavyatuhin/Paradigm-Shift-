@@ -550,6 +550,35 @@ test('report exports are deterministic for identical analysis input', () => {
   assert.match(a, /unit-test-temperature-profile/);
 });
 
+test('report exports preserve unresolved replicate consistency without exporting a chosen observation', () => {
+  const first = makeObservation({
+    id: 'TEST.REPORT.REPLICATE.A.001',
+    measurement: { value: 10, unit: 'C', method: 'synthetic unit-test fixture; 2 m air temperature' },
+    uncertainty: { value: 1, type: 'standard_uncertainty', unit: 'C' }
+  });
+  const second = makeObservation({
+    id: 'TEST.REPORT.REPLICATE.B.001',
+    measurement: { value: 10.2, unit: 'C', method: 'synthetic unit-test fixture; 2 m air temperature' }
+  });
+  const analysis = Matching.evaluate({
+    profile: makeProfile(),
+    candidates: [{ id: 'candidate-report-unknown-consistency', observations: [first, second] }],
+    options: {}
+  });
+  const report = Report.buildReport(analysis);
+  const json = Report.toJSON(report);
+  const csv = Report.featureRowsCSV(analysis);
+  assert.match(json, /observation_consistency_unknown/);
+  assert.match(json, /consistency cannot be checked/);
+  assert.match(json, /TEST.REPORT.REPLICATE.A.001/);
+  assert.match(json, /TEST.REPORT.REPLICATE.B.001/);
+  assert.match(csv, /observation_consistency_unknown/);
+  assert.match(csv, /consistency cannot be checked/);
+  assert.match(csv, /incomparable_observations/);
+  assert.doesNotMatch(csv, /TEST\.REPORT\.REPLICATE\.A\.001/);
+  assert.doesNotMatch(csv, /TEST\.REPORT\.REPLICATE\.B\.001/);
+});
+
 test('common-grid NASADEM resampling excludes non-SRTM fill classes and requires NUM', () => {
   const site = { id: 'mask-test', name: 'NUM mask test', lat: 0, lon: 0, radiusKm: 0.2 };
   const source = {
