@@ -1,3 +1,44 @@
+# NASADEM HGT/NUM acquisition and verification
+
+The NASADEM acquisition utility retrieves real **NASADEM_HGT V001** granules through NASA's Common Metadata Repository (CMR) using the `earthaccess` client. The requested bounding box must be selected and documented by the researcher; the tool does not choose a location or generate terrain data.
+
+## Product contract
+
+- Product: NASADEM Merged DEM Global 1 arc second V001 (`NASADEM_HGT`), DOI [10.5067/MEaSUREs/NASADEM/NASADEM_HGT.001](https://doi.org/10.5067/MEaSUREs/NASADEM/NASADEM_HGT.001).
+- Collection concept ID: `C2763264762-LPCLOUD`.
+- HGT: 3601 × 3601 headerless signed 16-bit big-endian integers, north-to-south rows; merged DEM elevations are metres relative to the EGM96 geoid; `-32768` is the void sentinel.
+- NUM: 3601 × 3601 headerless unsigned 8-bit source/quality classes, spatially paired with HGT.
+- Coverage: land from 56°S to 60°N; 1° × 1° tiles at 1 arc-second posting.
+- Official interpretation: [NASADEM User Guide V13](https://lpdaac.usgs.gov/documents/2237/NASADEM_User_Guide_V13.pdf).
+
+The conservative comparison path admits only NUM classes **1–23** (SRTM-source cells) with non-void HGT values. NUM 0 is water; classes 41–246 identify other source/fill families; 250 is interpolation; 251 is quad-edge averaging; 255 is ERROR. These classes are retained in the manifest histogram but excluded from the conservative source set. The tool does not treat unknown or absent NUM values as SRTM.
+
+## Retrieve and verify a researcher-selected footprint
+
+Install the optional NASA Earthdata client and authenticate with your own NASA Earthdata Login. `earthaccess` uses the configured Earthdata authentication; do not place credentials in command-line arguments, source files or GitHub commits.
+
+```sh
+python -m pip install -r requirements-data.txt
+python tools/fetch_nasadem.py \
+  --bbox WEST SOUTH EAST NORTH \
+  --output-dir data/raw/nasadem
+```
+
+The bounding box is WGS84 longitude/latitude in decimal degrees, with `west south east north` order. It must be inside the product's spatial coverage. Antimeridian-crossing requests must be split into two requests. The tool searches CMR for NASADEM_HGT V001, downloads matching granules, safely extracts HGT/NUM/SWB files when packaged in ZIP archives, and requires complete HGT/NUM pairs for each reported tile.
+
+Outputs:
+- `downloads/` — untouched downloaded granule files/archives;
+- extracted `.hgt`, `.num` and optional `.swb` source files;
+- `nasadem-source-manifest.json` — schema-versioned dataset identity, collection/granule identifiers, requested bounding box, raw archive checksums, HGT/NUM SHA-256 checksums, dimensions, NUM class counts, conservative valid-cell fractions and independently decoded source samples.
+
+The verification pass independently decodes HGT bytes as big-endian signed 16-bit integers and pairs each cell with its NUM byte. It checks exact dimensions, matching tile corners and complete sample counts. It does not alter source rasters, resample them or claim that a particular footprint is scientifically appropriate.
+
+## Connect to the existing terrain engine
+
+The browser terrain module already parses paired NASADEM `.hgt` and `.num` files and applies the conservative NUM 1–23 source mask during common-scale terrain analysis. Import the paired source files into the existing NASADEM tile workflow; retain the generated manifest with the analysis export. The acquisition utility deliberately does not rewrite or pre-process the HGT/NUM grids.
+
+A successful download and byte-level verification establish source-file integrity and format consistency, not scientific validation of an Earth–Mars comparison. A selected footprint still needs adequate coverage, documented research rationale, matched physical support and independent terrain-analysis checks.
+
 # MOLA MEGDR regional crop preparation
 
 The first real planetary terrain adapter is intentionally narrow: it accepts the **MOLA MEGDR 128 px/degree PDS3 median-topography image (MEGT)** together with its matching **observations-per-bin image (MEGC)**.
