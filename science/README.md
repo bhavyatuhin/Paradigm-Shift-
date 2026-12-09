@@ -98,7 +98,7 @@ The live NASA POWER monthly endpoint also returned HTTP 200 for a 2015–2024 te
 
 ## Terrain distribution evidence in candidate analysis
 
-The real-data discovery workspace now passes each candidate's independently computed slope and Riley TRI distribution comparisons into the matching engine as `terrainDistributionEvidence`. The engine retains these diagnostics on the candidate result and includes them in the input fingerprint, JSON report, and dedicated terrain-distribution CSV export. The UI also displays their physical Wasserstein-1 distances and comparability states alongside the candidate's feature evidence.
+The real-data discovery workspace now passes each candidate's independently computed slope and Riley TRI distribution comparisons into the matching engine as `terrainDistributionEvidence`. The engine (v0.2.0, result schema 1.1) retains these diagnostics on the candidate result and includes them in the input fingerprint, JSON report, and dedicated terrain-distribution CSV export. The report module is versioned 0.2.0. The UI also displays their physical Wasserstein-1 distances and comparability states alongside the candidate's feature evidence.
 
 **These distances are not scores.** They are explicitly marked `independent_diagnostic_not_scored`; they do not enter weighted similarity, feature weights, evidence coverage, uncertainty intervals, scientific ranking, or scenario ordering. The scalar-mean target workflow remains a separate researcher-specified comparison and is not silently replaced by distribution matching. A future validated normalization/decision rule would be required before any combined terrain score could be justified.
 
