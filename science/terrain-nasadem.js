@@ -65,14 +65,55 @@
   function validateNasademManifest(manifest, importedFiles) {
     function fail(reason) { return { ok: false, reason: reason, verifiedTiles: [] }; }
     try {
-    if (!manifest || manifest.schema !== "paradigm-shift.nasadem-source-manifest" || manifest.schemaVersion !== "1.0.0") return fail("Unsupported NASADEM source-manifest schema or version.");
+    if (!manifest || manifest.schema !== "paradigm-shift.nasadem-source-manifest" || manifest.schemaVersion !== "1.1.0") return fail("Unsupported NASADEM source-manifest schema or version.");
     var d = manifest.dataset || {};
     if (d.shortName !== "NASADEM_HGT" || d.version !== "001" || d.collectionConceptId !== "C2763264762-LPCLOUD" ||
         d.doi !== "10.5067/MEaSUREs/NASADEM/NASADEM_HGT.001" || d.verticalReference !== "EGM96 geoid" ||
         d.elevationUnit !== "m" || d.nativeGrid !== "3601 x 3601 samples per 1-degree tile at 1 arc-second posting") {
       return fail("Manifest dataset identity, version, grid, units or vertical reference does not match NASADEM_HGT V001.");
     }
+    var selection = manifest.selection || {}, bbox = selection.boundingBoxWgs84WestSouthEastNorth;
+    var granuleIds = selection.cmrGranuleConceptIds, granules = selection.cmrGranules;
+    if (selection.selectedCollectionConceptId !== "C2763264762-LPCLOUD" ||
+        !Array.isArray(granuleIds) || !granuleIds.length || !Array.isArray(granules) || !granules.length) {
+      return fail("Manifest is missing the exact NASA CMR collection and granule provenance.");
+    }
+    var granuleSeen = new Set(), granuleRecordIds = [];
+    granules.forEach(function (granule) {
+      if (!granule || typeof granule.conceptId !== "string" ||
+          !/^G\\d+-LPCLOUD$/.test(granule.conceptId) ||
+          granule.collectionConceptId !== "C2763264762-LPCLOUD" ||
+          granuleSeen.has(granule.conceptId)) {
+        throw new Error("Manifest contains invalid or duplicate CMR granule provenance.");
+      }
+      granuleSeen.add(granule.conceptId);
+      granuleRecordIds.push(granule.conceptId);
+    });
+    if (granuleIds.some(function (id) { return typeof id !== "string" || !/^G\\d+-LPCLOUD$/.test(id); }) ||
+        new Set(granuleIds).size !== granuleIds.length ||
+        granuleRecordIds.slice().sort().join("|") !== granuleIds.slice().sort().join("|")) {
+      return fail("CMR granule concept IDs do not match the unique provenance records.");
+    }
+    if (!Array.isArray(bbox) || bbox.length !== 4 || bbox.some(function (value) { return !Number.isFinite(value); })) {
+      return fail("Manifest researcher-selected WGS84 bounding box is missing or invalid.");
+    }
+    var west = bbox[0], south = bbox[1], east = bbox[2], north = bbox[3];
+    if (!(west >= -180 && west < east && east <= 180 && south >= -56 && south < north && north <= 60 && east - west <= 180)) {
+      return fail("Manifest bounding box is outside NASADEM coverage or crosses the antimeridian.");
+    }
     if (!Array.isArray(manifest.tiles) || !manifest.tiles.length) return fail("Manifest contains no verified HGT/NUM tile records.");
+    var expectedTiles = new Set();
+    for (var lat = Math.floor(south); lat < Math.ceil(north); lat++) {
+      for (var lon = Math.floor(west); lon < Math.ceil(east); lon++) {
+        expectedTiles.add((lat < 0 ? "s" : "n") + String(Math.abs(lat)).padStart(2, "0") +
+          (lon < 0 ? "w" : "e") + String(Math.abs(lon)).padStart(3, "0"));
+      }
+    }
+    var declaredTiles = manifest.tiles.map(function (tile) { return String(tile && tile.tile || "").toLowerCase(); });
+    if (new Set(declaredTiles).size !== declaredTiles.length ||
+        declaredTiles.slice().sort().join("|") !== Array.from(expectedTiles).sort().join("|")) {
+      return fail("Manifest tile inventory does not completely match the researcher-selected bounding box.");
+    }
     var byName = new Map(), tileByName = new Map(), verifiedTiles = [];
     manifest.tiles.forEach(function (tile) {
       if (!tile || typeof tile.tile !== "string" || !/^[ns]\d{2}[ew]\d{3}$/i.test(tile.tile)) throw new Error("Manifest contains an invalid tile key.");
