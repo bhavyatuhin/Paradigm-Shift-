@@ -1001,6 +1001,7 @@ test('planetary terrain observations preserve body, dataset, frame and scale pro
   assert.equal(slope.provenance.outputGridChecksum, 'b'.repeat(64));
   assert.ok(slope.processingHistory.some((step) => step.step === 'quality-mask'));
   assert.ok(slope.limitations.includes('Synthetic fixture: count-zero bins are masked.'));
+  assert.ok(slope.limitations.includes('Synthetic fixture: no per-bin vertical uncertainty estimate is available.'));
   assert.equal(slope.spatialResolution.unit, 'm');
   assert.ok(Math.abs(slope.spatialResolution.value - result.provenance.slopeBaselineM) < 0.01);
   assert.equal(Core.validateObservation(slope).valid, true);
