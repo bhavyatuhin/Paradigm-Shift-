@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import struct
 import sys
@@ -183,11 +184,15 @@ def verify_manifest(manifest_path: Path) -> dict:
             if optional_key in record and (not isinstance(record[optional_key], str) or not record[optional_key]):
                 raise VerificationError(f"CMR granule field {optional_key} must be a non-empty string")
         record_ids.append(concept_id)
-    if len(record_ids) != len(set(record_ids)) or sorted(record_ids) != sorted(granule_ids):
+    if (any(not isinstance(item, str) or not re.fullmatch(r"G\\d+-LPCLOUD", item) for item in granule_ids)
+            or len(record_ids) != len(set(record_ids))
+            or len(granule_ids) != len(set(granule_ids))
+            or sorted(record_ids) != sorted(granule_ids)):
         raise VerificationError("CMR granule provenance records and concept-ID list do not match uniquely")
     bbox = selection.get("boundingBoxWgs84WestSouthEastNorth")
     if (not isinstance(bbox, list) or len(bbox) != 4
-            or any(not isinstance(value, (int, float)) for value in bbox)):
+            or any(not isinstance(value, (int, float)) or isinstance(value, bool)
+                   or not math.isfinite(value) for value in bbox)):
         raise VerificationError("Manifest researcher-selected WGS84 bounding box is missing or malformed")
     west, south, east, north = bbox
     if not (-180 <= west < east <= 180 and -56 <= south < north <= 60 and east - west <= 180):
@@ -220,6 +225,18 @@ def verify_manifest(manifest_path: Path) -> dict:
             raise VerificationError(f"Downloaded granule file SHA-256 checksum mismatch: {relative}")
         verified_downloads.append(path.name)
 
+    expected_tiles = {
+        f"{'s' if lat < 0 else 'n'}{abs(lat):02d}{'w' if lon < 0 else 'e'}{abs(lon):03d}"
+        for lat in range(math.floor(south), math.ceil(north))
+        for lon in range(math.floor(west), math.ceil(east))
+    }
+    if set(keys) != expected_tiles:
+        missing = sorted(expected_tiles - set(keys))
+        unexpected = sorted(set(keys) - expected_tiles)
+        raise VerificationError(
+            f"Downloaded NASADEM tile coverage does not match the selected bbox; "
+            f"missing={missing}, unexpected={unexpected}"
+        )
     verified = [verify_tile(tile, root) for tile in tiles]
     for tile in tiles:
         match = TILE_RE.search(str(tile.get("tile", "")))
