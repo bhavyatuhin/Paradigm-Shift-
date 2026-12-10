@@ -97,4 +97,14 @@ The importer currently requires planetocentric latitude and east-positive longit
 
 This adapter supports only the verified MOLA MEGT/MEGC 128 px/degree PDS3 product version described above. It rejects different sample encodings, non-identity scaling/offset, mismatched MEGT/MEGC geometry, nonzero image record pointers, unsupported projections, and crops outside the source tile.
 
-It does not yet support PDS4 XML labels, LOLA products, projected polar rasters, longitude-wrapping crops, or automatic manifest import in the browser. It does not download the data. Software tests use synthetic fixtures only; a real PDS tile still needs to be processed and independently checked before any scientific result is claimed.
+It does not yet support PDS4 XML labels, LOLA products, projected polar rasters, longitude-wrapping crops, or automatic manifest import in the browser. The converter itself does not download the data.
+
+## Real-data integration evidence
+
+A genuine Olympus Mons-region MOLA tile pair (MEGT44N180HB / MEGC44N180HB) has now been downloaded in GitHub Actions, converted and independently checked against every source binary cell. The resulting crop contains 81,920 cells, of which 26,422 meet the minimum one-observation mask. Source and output checksums, count histogram, and crop geometry were independently reconciled.
+
+The crop was also passed through the common metric-grid terrain pipeline. A permissive 20% coverage configuration succeeded as a software integration smoke test, while the strict 90% diagnostic returned `insufficient_coverage` and withheld terrain distributions. The permissive threshold is not a scientific acceptance criterion. This one crop does not establish a validated Earth–Mars analog result.
+
+See [the complete real-data validation record](../docs/REAL_DATA_VALIDATION.md) and [the workflow artifact](https://github.com/bhavyatuhin/Paradigm-Shift-/actions/runs/48608768575). The real source binaries are retained as a workflow artifact rather than committed to the repository.
+
+Software unit tests still use synthetic fixtures to verify code paths; they are not scientific observations.
