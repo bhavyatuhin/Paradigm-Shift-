@@ -133,6 +133,14 @@ def verify_tile(record: dict, root: Path) -> dict:
     declared_fraction = quality.get("srtmValidElevationFractionOfWholeTile")
     if not isinstance(declared_fraction, (int, float)) or abs(declared_fraction - fraction) > 1e-12:
         raise VerificationError(f"{key}: valid-cell fraction does not match source bytes")
+    within_srtm = valid / srtm_cells if srtm_cells else None
+    declared_within_srtm = quality.get("srtmValidElevationFractionWithinNum1To23")
+    if within_srtm is None:
+        if declared_within_srtm is not None:
+            raise VerificationError(f"{key}: within-SRTM fraction should be null when no SRTM cells exist")
+    elif (not isinstance(declared_within_srtm, (int, float))
+          or abs(declared_within_srtm - within_srtm) > 1e-12):
+        raise VerificationError(f"{key}: within-SRTM valid fraction does not match source bytes")
     declared_samples = record.get("independentSourceSamples")
     if declared_samples is not None:
         expected_samples = [
@@ -166,11 +174,30 @@ def verify_manifest(manifest_path: Path) -> dict:
     keys = [str(tile.get("tile", "")).lower() for tile in tiles]
     if len(keys) != len(set(keys)):
         raise VerificationError("Manifest contains duplicate tile records")
+    download_files = manifest.get("downloadedGranuleFiles", [])
+    if not isinstance(download_files, list):
+        raise VerificationError("Manifest downloadedGranuleFiles must be a list")
+    verified_downloads = []
+    for item in download_files:
+        if not isinstance(item, dict):
+            raise VerificationError("Manifest contains an invalid downloaded-file record")
+        relative = item.get("relativePath")
+        if not isinstance(relative, str) or not relative:
+            raise VerificationError("Downloaded granule file is missing relativePath")
+        path = source_path(root, relative)
+        if item.get("name") != path.name or item.get("bytes") != path.stat().st_size:
+            raise VerificationError(f"Downloaded granule file metadata does not match: {relative}")
+        if str(item.get("sha256", "")).lower() != sha256_file(path):
+            raise VerificationError(f"Downloaded granule file SHA-256 checksum mismatch: {relative}")
+        verified_downloads.append(path.name)
+
     verified = [verify_tile(tile, root) for tile in tiles]
     return {
         "ok": True,
         "manifest": str(manifest_path),
         "verifiedTiles": verified,
+        "verifiedDownloadedFiles": verified_downloads,
+        "downloadedFileCount": len(verified_downloads),
         "tileCount": len(verified),
         "totalCells": sum(tile["cells"] for tile in verified),
         "totalEligibleCells": sum(tile["eligibleCells"] for tile in verified),
