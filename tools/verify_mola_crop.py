@@ -142,7 +142,7 @@ def verify(args: argparse.Namespace) -> dict:
     # Rebuild the coverage curve independently from source MEGC bytes, not from
     # the converter's manifest summary.
     sensitivity = []
-    for threshold in sorted(value for value, count in histogram.items() if int(value) > 0 and count > 0):
+    for threshold in sorted(int(value) for value, count in histogram.items() if int(value) > 0 and count > 0):
         valid_at_threshold = sum(count for value, count in histogram.items() if int(value) >= threshold)
         sensitivity.append({
             "minimumObservationsPerBin": int(threshold),
