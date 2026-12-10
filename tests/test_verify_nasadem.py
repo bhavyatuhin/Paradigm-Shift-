@@ -1,0 +1,114 @@
+import hashlib
+import importlib.util
+import json
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+MODULE_PATH = Path(__file__).resolve().parents[1] / "tools" / "verify_nasadem.py"
+SPEC = importlib.util.spec_from_file_location("verify_nasadem", MODULE_PATH)
+VERIFY = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(VERIFY)
+
+
+class NASADEMIndependentVerificationTests(unittest.TestCase):
+    def _fixture(self, root):
+        hgt = root / "NASADEM_HGT_n00e000.hgt"
+        num = root / "NASADEM_HGT_n00e000.num"
+        hgt.write_bytes(struct.pack(">hhhh", 100, -32768, 250, 400))
+        num.write_bytes(bytes([1, 1, 250, 0]))
+        cells = 4
+        manifest = {
+            "schema": VERIFY.SCHEMA,
+            "schemaVersion": VERIFY.SCHEMA_VERSION,
+            "dataset": {
+                "shortName": VERIFY.PRODUCT,
+                "version": VERIFY.VERSION,
+                "collectionConceptId": VERIFY.COLLECTION_ID,
+                "doi": VERIFY.DOI,
+                "verticalReference": "EGM96 geoid",
+                "elevationUnit": "m"
+            },
+            "tiles": [{
+                "tile": "n00e000",
+                "grid": {"rows": 2, "columns": 2},
+                "sourceFiles": {
+                    "hgt": {
+                        "name": hgt.name, "relativePath": hgt.name,
+                        "bytes": hgt.stat().st_size, "sha256": VERIFY.sha256_file(hgt)
+                    },
+                    "num": {
+                        "name": num.name, "relativePath": num.name,
+                        "bytes": num.stat().st_size, "sha256": VERIFY.sha256_file(num)
+                    }
+                },
+                "quality": {
+                    "numClassCounts": {"0": 1, "1": 2, "250": 1},
+                    "srtmSourceCellsNum1To23": 2,
+                    "srtmSourceCellsWithNonVoidElevation": 1,
+                    "srtmSourceVoidCells": 1,
+                    "nonSrtmOrOtherClassCells": 1,
+                    "srtmValidElevationFractionOfWholeTile": 1 / cells
+                }
+            }]
+        }
+        manifest_path = root / "nasadem-source-manifest.json"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        return manifest_path, hgt, num
+
+    def test_manifest_is_verified_against_actual_hgt_and_num_bytes(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(VERIFY, "TILE_SIDE", 2), \
+             patch.object(VERIFY, "CELL_COUNT", 4), \
+             patch.object(VERIFY, "HGT_BYTES", 8), \
+             patch.object(VERIFY, "NUM_BYTES", 4):
+            manifest, _, _ = self._fixture(Path(directory))
+            result = VERIFY.verify_manifest(manifest)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["tileCount"], 1)
+        self.assertEqual(result["totalCells"], 4)
+        self.assertEqual(result["totalEligibleCells"], 1)
+        self.assertTrue(result["verifiedTiles"][0]["sha256Verified"])
+
+    def test_source_tampering_is_detected_by_recomputed_checksum(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(VERIFY, "TILE_SIDE", 2), \
+             patch.object(VERIFY, "CELL_COUNT", 4), \
+             patch.object(VERIFY, "HGT_BYTES", 8), \
+             patch.object(VERIFY, "NUM_BYTES", 4):
+            manifest, hgt, _ = self._fixture(Path(directory))
+            hgt.write_bytes(hgt.read_bytes()[:-1] + b"\\x01")
+            with self.assertRaisesRegex(VERIFY.VerificationError, "SHA-256 checksum mismatch"):
+                VERIFY.verify_manifest(manifest)
+
+    def test_manifest_quality_histogram_must_match_source_num_bytes(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(VERIFY, "TILE_SIDE", 2), \
+             patch.object(VERIFY, "CELL_COUNT", 4), \
+             patch.object(VERIFY, "HGT_BYTES", 8), \
+             patch.object(VERIFY, "NUM_BYTES", 4):
+            manifest, _, _ = self._fixture(Path(directory))
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            data["tiles"][0]["quality"]["numClassCounts"]["1"] = 3
+            manifest.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(VERIFY.VerificationError, "histogram does not match"):
+                VERIFY.verify_manifest(manifest)
+
+    def test_manifest_cannot_reference_files_outside_verification_root(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(VERIFY, "TILE_SIDE", 2), \
+             patch.object(VERIFY, "CELL_COUNT", 4), \
+             patch.object(VERIFY, "HGT_BYTES", 8), \
+             patch.object(VERIFY, "NUM_BYTES", 4):
+            manifest, _, _ = self._fixture(Path(directory))
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            data["tiles"][0]["sourceFiles"]["hgt"]["relativePath"] = "../outside.hgt"
+            manifest.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(VERIFY.VerificationError, "Unsafe source path"):
+                VERIFY.verify_manifest(manifest)
+
+
+if __name__ == "__main__":
+    unittest.main()
