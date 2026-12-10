@@ -167,14 +167,28 @@ class NASADEMIngestionTests(unittest.TestCase):
             with self.assertRaisesRegex(NAS.NASADEMError, "tile mismatch"):
                 NAS.inspect_tile(hgt, num)
 
-    def test_zip_extraction_rejects_path_traversal(self):
-        with tempfile.TemporaryDirectory() as directory:
+    def test_zip_extraction_rejects_posix_and_windows_path_traversal(self):
+        for member_name in ("../escape.hgt", r"..\\escape.hgt", r"C:\\escape.hgt"):
+            with self.subTest(member_name=member_name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                archive = root / "tile.zip"
+                with zipfile.ZipFile(archive, "w") as zipped:
+                    zipped.writestr(member_name, b"not a tile")
+                with self.assertRaisesRegex(NAS.NASADEMError, "Unsafe path"):
+                    NAS.safe_extract_zip(archive, root / "out")
+
+    def test_zip_extraction_rejects_oversized_raster_members_before_writing(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(NAS, "HGT_BYTES", 8), \
+             patch.object(NAS, "NUM_BYTES", 4):
             root = Path(directory)
-            archive = root / "tile.zip"
+            archive = root / "oversized.zip"
             with zipfile.ZipFile(archive, "w") as zipped:
-                zipped.writestr("../escape.hgt", b"not a tile")
-            with self.assertRaisesRegex(NAS.NASADEMError, "Unsafe path"):
-                NAS.safe_extract_zip(archive, root / "out")
+                zipped.writestr("nested/NASADEM_HGT_n00e000.hgt", b"x" * 9)
+            output = root / "out"
+            with self.assertRaisesRegex(NAS.NASADEMError, "Unexpected HGT member size"):
+                NAS.safe_extract_zip(archive, output)
+            self.assertFalse((output / "NASADEM_HGT_n00e000.hgt").exists())
 
 
 if __name__ == "__main__":
