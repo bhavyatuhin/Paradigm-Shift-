@@ -971,6 +971,10 @@ test('planetary terrain observations preserve body, dataset, frame and scale pro
     manifest: {
       schema: 'paradigm-shift.mola-megdr-crop.v1',
       dataSemantics: 'Median observed topography; count-zero bins masked.',
+      measurementUncertainty: {
+        status: 'not_provided',
+        reason: 'Synthetic fixture: no per-bin vertical uncertainty estimate is available.'
+      },
       sourceFiles: [{ name: 'MEGT.LBL', sha256: 'a'.repeat(64) }],
       countMask: { countProductId: 'MEGC-MARS-TEST', minimumObservationsPerBin: 1, validFraction: 0.8 },
       outputGrid: { sha256: 'b'.repeat(64) },
