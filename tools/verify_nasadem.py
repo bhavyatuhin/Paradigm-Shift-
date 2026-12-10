@@ -176,7 +176,7 @@ def verify_manifest(manifest_path: Path) -> dict:
             raise VerificationError("Manifest contains an invalid CMR granule provenance record")
         concept_id = record.get("conceptId")
         if (not isinstance(concept_id, str)
-                or not re.fullmatch(r"G\\d+-LPCLOUD", concept_id)
+                or not re.fullmatch(r"G\d+-LPCLOUD", concept_id)
                 or record.get("collectionConceptId") != COLLECTION_ID):
             raise VerificationError("CMR granule record has an invalid concept ID or collection identity")
         for optional_key in ("nativeId", "producerGranuleId", "granuleUr", "timeStart", "timeEnd", "updated"):
