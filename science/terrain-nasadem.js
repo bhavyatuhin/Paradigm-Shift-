@@ -35,6 +35,33 @@
   }
   function parseNum(buf, name) { var t = parseTileName(name); if (!t) return { ok: false, error: "The .num file name must contain the tile corner." }; if (!(buf instanceof ArrayBuffer) || buf.byteLength !== N * N) return { ok: false, error: "A .num tile is expected to be " + N * N + " bytes (8-bit, 3601 x 3601); this file is " + (buf && buf.byteLength) + "." }; return { ok: true, lat0: t.lat0, lon0: t.lon0, num: new Uint8Array(buf) }; }
 
+  function summarizeNasademQuality(elevations, num) {
+    if (!(elevations instanceof Int16Array) || !(num instanceof Uint8Array) || elevations.length !== num.length || !num.length) {
+      return { ok: false, reason: "A complete paired Int16 HGT and Uint8 NUM tile is required." };
+    }
+    var classes = new Uint32Array(256), srtm = valid = voids = other = 0;
+    for (var i = 0; i < num.length; i++) {
+      var quality = num[i], elevation = elevations[i];
+      classes[quality]++;
+      if (quality >= 1 && quality <= 23) {
+        srtm++;
+        if (elevation === VOID) voids++; else valid++;
+      } else if (quality !== 0 && quality !== 255) other++;
+    }
+    var histogram = {};
+    for (var k = 0; k < classes.length; k++) if (classes[k]) histogram[String(k)] = classes[k];
+    return {
+      ok: true,
+      numClassCounts: histogram,
+      srtmSourceCellsNum1To23: srtm,
+      srtmSourceCellsWithNonVoidElevation: valid,
+      srtmSourceVoidCells: voids,
+      nonSrtmOrOtherClassCells: other,
+      srtmValidElevationFractionOfWholeTile: valid / num.length,
+      srtmValidElevationFractionWithinNum1To23: srtm ? valid / srtm : null
+    };
+  }
+
   function validateNasademManifest(manifest, importedFiles) {
     function fail(reason) { return { ok: false, reason: reason, verifiedTiles: [] }; }
     try {
@@ -59,7 +86,7 @@
         if (role === "num" && f.bytes !== 3601 * 3601) throw new Error("Manifest NUM byte length is invalid for " + tile.tile + ".");
         var name = f.name.split(/[\\/]/).pop().toLowerCase();
         if (byName.has(name)) throw new Error("Manifest contains duplicate source filename " + f.name + ".");
-        byName.set(name, { file: f, role: role, tile: tile.tile });
+        byName.set(name, { file: f, role: role, tile: tile.tile, quality: q });
         tileByName.set(name, tile.tile);
       });
       var classes = q.numClassCounts || {}, classTotal = Object.keys(classes).reduce(function (sum, key) {
@@ -83,6 +110,29 @@
       if (seen.has(name)) throw new Error("Imported source file " + name + " is duplicated.");
       if (actual.bytes !== expected.file.bytes || String(actual.sha256 || "").toLowerCase() !== expected.file.sha256.toLowerCase()) {
         throw new Error("Imported " + expected.role.toUpperCase() + " file " + name + " does not match the manifest byte length and SHA-256 checksum.");
+      }
+      if (expected.role === "num") {
+        var sourceQuality = actual.sourceQuality, declaredQuality = expected.quality || {};
+        if (!sourceQuality || sourceQuality.ok !== true) throw new Error("Imported NUM file " + name + " has no recomputed HGT/NUM quality summary.");
+        function sameCounts(a, b) {
+          var keys = Object.keys(a || {}).concat(Object.keys(b || {}));
+          return keys.every(function (key) { return Number((a || {})[key] || 0) === Number((b || {})[key] || 0); });
+        }
+        ["numClassCounts", "srtmSourceCellsNum1To23", "srtmSourceCellsWithNonVoidElevation",
+          "srtmSourceVoidCells", "nonSrtmOrOtherClassCells"].forEach(function (field) {
+          if (field === "numClassCounts") {
+            if (!sameCounts(declaredQuality[field], sourceQuality[field])) throw new Error("Imported NUM bytes do not match manifest class histogram for tile " + expected.tile + ".");
+          } else if (declaredQuality[field] !== sourceQuality[field]) {
+            throw new Error("Imported HGT/NUM bytes do not match manifest " + field + " for tile " + expected.tile + ".");
+          }
+        });
+        ["srtmValidElevationFractionOfWholeTile", "srtmValidElevationFractionWithinNum1To23"].forEach(function (field) {
+          var declared = declaredQuality[field], actualValue = sourceQuality[field];
+          if (declared === null && actualValue === null) return;
+          if (!Number.isFinite(declared) || !Number.isFinite(actualValue) || Math.abs(declared - actualValue) > 1e-12) {
+            throw new Error("Imported HGT/NUM bytes do not match manifest " + field + " for tile " + expected.tile + ".");
+          }
+        });
       }
       seen.set(name, actual);
     });
@@ -448,5 +498,5 @@
         sourceQualityPolicies: [pa.resampling.qualityPolicy, pb.resampling.qualityPolicy], footprintCoverageThresholds: [pa.minCoverage, pb.minCoverage], sourceCellCoverageThresholds: [pa.resampling.minSourceCoverage, pb.resampling.minSourceCoverage], footprintCoverageFractions: [a.coverage && a.coverage.fraction, b.coverage && b.coverage.fraction], meanSourceCellCoverage: [a.coverage && a.coverage.meanSourceCellCoverage, b.coverage && b.coverage.meanSourceCellCoverage] },
       interpretation: "A physical distribution distance, not a 0-1 similarity score, probability, confidence interval or analog validation. Spatial autocorrelation and unequal sample counts are not converted into independent-sample uncertainty." };
   }
-  return { validateNasademManifest: validateNasademManifest, compareTerrainDistributions: compareTerrainDistributions, resampleGrid: resampleGrid, analyseSiteAtScale: analyseSiteAtScale, analysePlanetSiteAtScale: analysePlanetSiteAtScale, RADII: RADII, parseAscGrid: parseAscGrid, planetGrid: planetGrid, analysePlanetSite: analysePlanetSite, analyseGrid: analyseGrid, N: N, VOID: VOID, DATASET: DATASET, ADAPTERS: ADAPTERS, METRICS: METRICS, cellSizeM: cellSizeM, parseTileName: parseTileName, parseHgt: parseHgt, parseNum: parseNum, parseSitesCsv: parseSitesCsv, analyseSite: analyseSite, tileName: tileName, registerFeatures: registerFeatures, observationsFor: observationsFor, buildProfile: buildProfile, toCSV: toCSV, toJSON: toJSON, csvTemplate: csvTemplate, _sampler: makeSampler };
+  return { validateNasademManifest: validateNasademManifest, summarizeNasademQuality: summarizeNasademQuality, compareTerrainDistributions: compareTerrainDistributions, resampleGrid: resampleGrid, analyseSiteAtScale: analyseSiteAtScale, analysePlanetSiteAtScale: analysePlanetSiteAtScale, RADII: RADII, parseAscGrid: parseAscGrid, planetGrid: planetGrid, analysePlanetSite: analysePlanetSite, analyseGrid: analyseGrid, N: N, VOID: VOID, DATASET: DATASET, ADAPTERS: ADAPTERS, METRICS: METRICS, cellSizeM: cellSizeM, parseTileName: parseTileName, parseHgt: parseHgt, parseNum: parseNum, parseSitesCsv: parseSitesCsv, analyseSite: analyseSite, tileName: tileName, registerFeatures: registerFeatures, observationsFor: observationsFor, buildProfile: buildProfile, toCSV: toCSV, toJSON: toJSON, csvTemplate: csvTemplate, _sampler: makeSampler };
 }));
