@@ -16,7 +16,7 @@ The `MOLA real-data integration` GitHub Actions workflow downloaded the paired N
 - Count mask: MEGC >= 1 observation per bin
 - Accepted observed-bin cells: 26,422 (32.2534%); masked cells: 55,498
 
-The PDS labels identify signed big-endian 16-bit MEGT metre values and unsigned 8-bit MEGC counts, with matching grid geometry. The MEGT product contains interpolated values in bins without observations; those bins were excluded using MEGC rather than treated as observations.
+The PDS labels identify signed big-endian 16-bit MEGT metre values and unsigned 8-bit MEGC counts, with matching grid geometry. The MEGT product contains interpolated values in bins without observations; those bins were excluded using MEGC rather than treated as observations. The paired product does not provide per-bin vertical uncertainty; the manifest records this as `not_provided`, and MEGC counts are explicitly not treated as an uncertainty estimate.
 
 ## Independent crop verification
 
