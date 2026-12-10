@@ -268,6 +268,21 @@ def _crop_indices(meta: dict[str, Any], bounds: tuple[float, float, float, float
     return row_start, row_end, col_start, col_end
 
 
+def _count_threshold_sensitivity(histogram: dict[str, int]) -> list[dict[str, int | float]]:
+    """Summarize observed-bin coverage at every positive count class present."""
+    thresholds = sorted((int(key) for key, count in histogram.items() if int(key) > 0 and count > 0))
+    result: list[dict[str, int | float]] = []
+    for threshold in thresholds:
+        valid = sum(count for key, count in histogram.items() if int(key) >= threshold)
+        total = sum(histogram.values())
+        result.append({
+            "minimumObservationsPerBin": threshold,
+            "validCells": valid,
+            "validFraction": valid / total if total else 0.0,
+        })
+    return result
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -395,6 +410,7 @@ def prepare_crop(
             "maskedCells": masked,
             "validFraction": valid / total,
             "countHistogram": count_histogram,
+            "coverageSensitivity": _count_threshold_sensitivity(count_histogram),
         },
         "sourceFiles": [
             {"name": dem["label_file_name"], "sizeBytes": dem["label_path"].stat().st_size, "sha256": _sha256(dem["label_path"])},
