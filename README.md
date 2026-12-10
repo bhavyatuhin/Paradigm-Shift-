@@ -16,6 +16,7 @@
 - Explicit metadata gates for imported planetary geographic grids.
 - A label-driven MOLA MEGDR 128 px/degree PDS3 crop converter using paired MEGT elevation and MEGC observation-count products, with source and output checksums.
 - A NASADEM_HGT V001 acquisition and verification utility using NASA CMR via `earthaccess`. It retrieves paired HGT/NUM tiles for an explicitly researcher-selected bounding box, checks binary dimensions and tile pairing, records SHA-256 checksums and NUM class counts, and emits a versioned provenance manifest.
+- A separate NASADEM source verifier that reopens the downloaded HGT/NUM bytes and independently recomputes checksums, NUM histograms, valid/void counts and manifest sample checks before terrain analysis.
 - Browser-side NASA POWER and Open-Meteo climate adapters with strict unit checks. Open-Meteo is pinned to ERA5; monthly/daily candidate comparisons require the same complete 2015–2024 window, and missing daily precipitation is not prorated.
 - Regression tests and GitHub Actions for the scientific modules, inline application syntax, climate-source contracts, MOLA converter and NASADEM ingestion utilities.
 
