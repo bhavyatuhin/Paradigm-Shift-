@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import struct
 import sys
@@ -328,6 +329,16 @@ def download_tiles(
     return reports, archive_reports, granule_records
 
 
+def expected_tile_keys(bbox: tuple[float, float, float, float]) -> list[str]:
+    """Return every 1-degree NASADEM tile intersected by a validated bbox."""
+    west, south, east, north = bbox
+    return sorted({
+        f"{'s' if lat < 0 else 'n'}{abs(lat):02d}{'w' if lon < 0 else 'e'}{abs(lon):03d}"
+        for lat in range(math.floor(south), math.ceil(north))
+        for lon in range(math.floor(west), math.ceil(east))
+    })
+
+
 def parse_bbox(values: Iterable[str]) -> tuple[float, float, float, float]:
     west, south, east, north = (float(value) for value in values)
     if not (-180 <= west < east <= 180 and -56 <= south < north <= 60):
@@ -348,9 +359,24 @@ def main(argv: list[str] | None = None) -> int:
         help="research-selected WGS84 bbox in degrees; must lie within NASADEM coverage",
     )
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--dry-run", action="store_true",
+                        help="validate the researcher-selected bbox and report the complete expected tile inventory without logging in or downloading")
     args = parser.parse_args(argv)
     try:
         bbox = parse_bbox(args.bbox)
+        if args.dry_run:
+            tile_keys = expected_tile_keys(bbox)
+            print(json.dumps({
+                "dryRun": True,
+                "collectionConceptId": COLLECTION_CONCEPT_ID,
+                "boundingBoxWgs84WestSouthEastNorth": list(bbox),
+                "expectedTileKeys": tile_keys,
+                "tileCount": len(tile_keys),
+                "estimatedHgtNumBytes": len(tile_keys) * (HGT_BYTES + NUM_BYTES),
+                "downloadRequiresEarthdataLogin": True,
+                "note": "No authentication, CMR request or data download was performed."
+            }, indent=2))
+            return 0
         reports, source_archives, granule_records = download_tiles(bbox, args.output_dir)
         manifest = {
             "schema": "paradigm-shift.nasadem-source-manifest",
