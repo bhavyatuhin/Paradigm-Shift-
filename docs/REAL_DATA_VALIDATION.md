@@ -73,7 +73,7 @@ Absolute elevation values are not directly comparable between Earth and Mars bec
 
 ## Earth data remains outstanding
 
-The NASADEM acquisition path now queries the exact CMR collection concept ID `C2763264762-LPCLOUD` and rejects granules whose metadata does not prove membership in that collection. The independent manifest verifier also checks the declared collection identity and granule concept-ID list.
+The NASADEM acquisition path now queries the exact CMR collection concept ID `C2763264762-LPCLOUD` and rejects granules whose metadata does not prove membership in that collection. Manifest schema v1.1 records unique CMR granule identities and available metadata alongside the exact researcher-selected WGS84 bbox. The independent verifier reconciles the granule records, validates the bbox and requires the complete 1° tile inventory implied by it; the browser import gate enforces the same schema and selection contract.
 
 No genuine NASADEM footprint has yet been acquired for this experiment. The Earth footprint must be explicitly selected and recorded before acquisition. The downloader retrieves complete 1° source tiles intersecting the requested bbox; it does not silently crop those source files to the bbox. Earthdata credentials must remain outside source control and logs.
 
