@@ -401,6 +401,10 @@ def prepare_crop(
             "columnOrder": "west-to-east",
         },
         "dataSemantics": "Each MEGT sample is median observed topography in its 1/128-degree bin. The product supplies interpolated values where no observations lie in the bin; MEGC is the companion number-of-observations-per-bin raster used to mask those cells.",
+        "measurementUncertainty": {
+            "status": "not_provided",
+            "reason": "The paired MEGT/MEGC products provide median elevation and observation counts, but no per-bin vertical uncertainty estimate. MEGC counts are not an uncertainty estimate."
+        },
         "validElevationRangeM": [min(valid_values), max(valid_values)],
         "countMask": {
             "countProductId": counts["product_id"],
@@ -427,6 +431,7 @@ def prepare_crop(
         "limitations": [
             "MEGT values are median observed topography per bin; bins without observations are interpolated in the source product and are masked here using MEGC.",
             "A positive count means one or more MOLA shots contributed to the bin; it does not imply dense or spatially uniform sampling.",
+            "The paired MEGT/MEGC products do not provide a per-bin vertical uncertainty estimate; observation counts must not be treated as uncertainty.",
             "The PDS label reports gaps up to 12 km between MOLA profiles and lowest density near the equator.",
             "This is a regional MOLA data product from the Mars Global Surveyor mission, not a current in-situ measurement.",
             "The crop remains a geographic simple-cylindrical grid; this converter does not process polar stereographic products.",
