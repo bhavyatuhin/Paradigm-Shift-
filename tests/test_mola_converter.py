@@ -138,6 +138,14 @@ class MolaConverterTests(unittest.TestCase):
         with self.assertRaisesRegex(MOLA.PDS3Error, "Every cell"):
             MOLA.prepare_crop(self.dem_label, self.dem_image, self.count_label, self.count_image, (-1/128, 1/128, -1/128, 1/128))
 
+    def test_count_coverage_sensitivity_uses_observed_count_classes_without_invented_thresholds(self):
+        result = MOLA._count_threshold_sensitivity({"0": 2, "1": 3, "2": 2, "5": 1})
+        self.assertEqual(result, [
+            {"minimumObservationsPerBin": 1, "validCells": 6, "validFraction": 0.75},
+            {"minimumObservationsPerBin": 2, "validCells": 3, "validFraction": 0.375},
+            {"minimumObservationsPerBin": 5, "validCells": 1, "validFraction": 0.125},
+        ])
+
     def test_minimum_count_threshold_is_explicit(self):
         ascii_grid, manifest = MOLA.prepare_crop(
             self.dem_label, self.dem_image, self.count_label, self.count_image,
