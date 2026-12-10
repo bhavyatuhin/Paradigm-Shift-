@@ -184,7 +184,7 @@ def verify_manifest(manifest_path: Path) -> dict:
             if optional_key in record and (not isinstance(record[optional_key], str) or not record[optional_key]):
                 raise VerificationError(f"CMR granule field {optional_key} must be a non-empty string")
         record_ids.append(concept_id)
-    if (any(not isinstance(item, str) or not re.fullmatch(r"G\\d+-LPCLOUD", item) for item in granule_ids)
+    if (any(not isinstance(item, str) or not re.fullmatch(r"G\d+-LPCLOUD", item) for item in granule_ids)
             or len(record_ids) != len(set(record_ids))
             or len(granule_ids) != len(set(granule_ids))
             or sorted(record_ids) != sorted(granule_ids)):
