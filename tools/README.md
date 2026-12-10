@@ -65,7 +65,7 @@ For example, the paired north-polar tile:
 
 The MEGT label identifies a 5632 × 11520 simple-cylindrical grid at 128 pixels/degree, with planetocentric latitude, east-positive longitude, a 3396 km spherical reference radius, signed big-endian 16-bit integer samples in metres, and median observed topography per bin. The label explicitly states that values are interpolated where no observations fall in a bin. The paired MEGC label identifies an unsigned 8-bit number-of-observations-per-bin raster with matching dimensions and map geometry.
 
-The converter uses MEGC to mask cells below the chosen observation-count threshold (default 1). A positive count means at least one MOLA shot contributed; it does not imply dense or uniform sampling. The manifest preserves the count histogram and valid-cell fraction.
+The converter uses MEGC to mask cells below the chosen observation-count threshold (default 1). A positive count means at least one MOLA shot contributed; it does not imply dense or uniform sampling. The manifest preserves the count histogram, valid-cell fraction, and a descriptive coverage-sensitivity curve at every positive MEGC count class actually present in the crop. These are observed data classes, not recommended or scientifically validated thresholds.
 
 ## Download and run
 
