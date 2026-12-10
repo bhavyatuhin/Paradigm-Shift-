@@ -183,6 +183,19 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
             with self.assertRaisesRegex(VERIFY.VerificationError, "do not match"):
                 VERIFY.verify_manifest(manifest)
 
+    def test_manifest_rejects_incomplete_tile_coverage_for_selected_bbox(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(VERIFY, "TILE_SIDE", 2), \
+             patch.object(VERIFY, "CELL_COUNT", 4), \
+             patch.object(VERIFY, "HGT_BYTES", 8), \
+             patch.object(VERIFY, "NUM_BYTES", 4):
+            manifest, _, _ = self._fixture(Path(directory))
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            data["selection"]["boundingBoxWgs84WestSouthEastNorth"] = [0.0, 0.0, 2.0, 1.0]
+            manifest.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(VERIFY.VerificationError, "missing=\\['n00e001'\\]"):
+                VERIFY.verify_manifest(manifest)
+
     def test_manifest_rejects_bbox_that_does_not_intersect_downloaded_tile(self):
         with tempfile.TemporaryDirectory() as directory, \
              patch.object(VERIFY, "TILE_SIDE", 2), \
