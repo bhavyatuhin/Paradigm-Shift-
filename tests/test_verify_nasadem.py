@@ -40,7 +40,11 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
             },
             "selection": {
                 "selectedCollectionConceptId": VERIFY.COLLECTION_ID,
-                "cmrGranuleConceptIds": ["G123456-LPCLOUD"]
+                "cmrGranuleConceptIds": ["G123456-LPCLOUD"],
+                "cmrGranules": [{
+                    "conceptId": "G123456-LPCLOUD",
+                    "collectionConceptId": VERIFY.COLLECTION_ID
+                }]
             },
             "downloadedGranuleFiles": [{
                 "name": archive.name, "relativePath": archive.name,
@@ -118,7 +122,10 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
                  patch.object(FETCH, "HGT_BYTES", 8), \
                  patch.object(FETCH, "NUM_BYTES", 4), \
                  patch.object(FETCH, "download_tiles", return_value=(
-                     [report], [archive_report], ["G123456-LPCLOUD"]
+                     [report], [archive_report], [{
+                         "conceptId": "G123456-LPCLOUD",
+                         "collectionConceptId": VERIFY.COLLECTION_ID
+                     }]
                  )):
                 exit_code = FETCH.main([
                     "--bbox", "90", "20", "91", "21",
@@ -160,6 +167,19 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
             original = archive.read_bytes()
             archive.write_bytes(bytes([original[0] ^ 1]) + original[1:])
             with self.assertRaisesRegex(VERIFY.VerificationError, "Downloaded granule file SHA-256"):
+                VERIFY.verify_manifest(manifest)
+
+    def test_manifest_rejects_cmr_granule_list_mismatch_or_duplicate_identity(self):
+        with tempfile.TemporaryDirectory() as directory, \\
+             patch.object(VERIFY, "TILE_SIDE", 2), \\
+             patch.object(VERIFY, "CELL_COUNT", 4), \\
+             patch.object(VERIFY, "HGT_BYTES", 8), \\
+             patch.object(VERIFY, "NUM_BYTES", 4):
+            manifest, _, _ = self._fixture(Path(directory))
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            data["selection"]["cmrGranuleConceptIds"] = ["G999999-LPCLOUD"]
+            manifest.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(VERIFY.VerificationError, "do not match"):
                 VERIFY.verify_manifest(manifest)
 
     def test_manifest_rejects_a_different_or_missing_cmr_collection_identity(self):
