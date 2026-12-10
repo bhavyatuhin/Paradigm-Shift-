@@ -13,7 +13,9 @@ CONVERTER_TEST_SPEC = importlib.util.spec_from_file_location(
 CONVERTER_TESTS = importlib.util.module_from_spec(CONVERTER_TEST_SPEC)
 CONVERTER_TEST_SPEC.loader.exec_module(CONVERTER_TESTS)
 
-MODULE_PATH = Path(__file__).resolve().parents[1] / "tools" / "verify_mola_crop.py"
+TOOLS_DIR = Path(__file__).resolve().parents[1] / "tools"
+sys.path.insert(0, str(TOOLS_DIR))
+MODULE_PATH = TOOLS_DIR / "verify_mola_crop.py"
 SPEC = importlib.util.spec_from_file_location("verify_mola_crop", MODULE_PATH)
 VERIFY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VERIFY)
