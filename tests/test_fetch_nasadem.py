@@ -1,4 +1,7 @@
+import contextlib
 import importlib.util
+import io
+import json
 import sys
 import tempfile
 import unittest
@@ -27,6 +30,32 @@ class NASADEMIngestionTests(unittest.TestCase):
             NAS.parse_bbox(("170", "0", "-170", "10"))
         with self.assertRaises(Exception):
             NAS.parse_bbox(("0", "-57", "1", "-56"))
+
+    def test_expected_tile_inventory_handles_negative_coordinates_and_integer_edges(self):
+        self.assertEqual(
+            NAS.expected_tile_keys((90.2, 20.1, 91.0, 21.0)),
+            ["n20e090"]
+        )
+        self.assertEqual(
+            NAS.expected_tile_keys((-1.0, -1.0, 1.0, 1.0)),
+            ["n00e000", "n00w001", "s01e000", "s01w001"]
+        )
+
+    def test_dry_run_reports_tiles_without_authentication_or_download(self):
+        output = io.StringIO()
+        with patch.object(NAS, "download_tiles") as download, contextlib.redirect_stdout(output):
+            result = NAS.main([
+                "--bbox", "90", "20", "91", "21",
+                "--output-dir", "unused-output",
+                "--dry-run"
+            ])
+        self.assertEqual(result, 0)
+        download.assert_not_called()
+        report = json.loads(output.getvalue())
+        self.assertTrue(report["dryRun"])
+        self.assertEqual(report["expectedTileKeys"], ["n20e090"])
+        self.assertEqual(report["tileCount"], 1)
+        self.assertTrue(report["downloadRequiresEarthdataLogin"])
 
     def test_hgt_and_num_pair_is_decoded_and_checksummed(self):
         with tempfile.TemporaryDirectory() as directory:
