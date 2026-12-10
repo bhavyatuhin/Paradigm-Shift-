@@ -81,7 +81,7 @@
     var granuleSeen = new Set(), granuleRecordIds = [];
     granules.forEach(function (granule) {
       if (!granule || typeof granule.conceptId !== "string" ||
-          !/^G\\d+-LPCLOUD$/.test(granule.conceptId) ||
+          !/^G\d+-LPCLOUD$/.test(granule.conceptId) ||
           granule.collectionConceptId !== "C2763264762-LPCLOUD" ||
           granuleSeen.has(granule.conceptId)) {
         throw new Error("Manifest contains invalid or duplicate CMR granule provenance.");
@@ -89,7 +89,7 @@
       granuleSeen.add(granule.conceptId);
       granuleRecordIds.push(granule.conceptId);
     });
-    if (granuleIds.some(function (id) { return typeof id !== "string" || !/^G\\d+-LPCLOUD$/.test(id); }) ||
+    if (granuleIds.some(function (id) { return typeof id !== "string" || !/^G\d+-LPCLOUD$/.test(id); }) ||
         new Set(granuleIds).size !== granuleIds.length ||
         granuleRecordIds.slice().sort().join("|") !== granuleIds.slice().sort().join("|")) {
       return fail("CMR granule concept IDs do not match the unique provenance records.");
