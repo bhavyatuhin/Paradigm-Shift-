@@ -992,6 +992,7 @@ test('planetary terrain observations preserve body, dataset, frame and scale pro
   assert.equal(slope.time.start, '1999-01-01');
   assert.equal(slope.provenance.sourceManifestSchema, 'paradigm-shift.mola-megdr-crop.v1');
   assert.equal(slope.provenance.countMask.validFraction, 0.8);
+  assert.equal(slope.provenance.measurementUncertainty.status, 'not_provided');
   assert.equal(slope.provenance.sourceFiles[0].sha256, 'a'.repeat(64));
   assert.equal(slope.provenance.outputGridChecksum, 'b'.repeat(64));
   assert.ok(slope.processingHistory.some((step) => step.step === 'quality-mask'));
