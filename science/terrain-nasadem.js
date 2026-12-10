@@ -39,7 +39,7 @@
     if (!(elevations instanceof Int16Array) || !(num instanceof Uint8Array) || elevations.length !== num.length || !num.length) {
       return { ok: false, reason: "A complete paired Int16 HGT and Uint8 NUM tile is required." };
     }
-    var classes = new Uint32Array(256), srtm = valid = voids = other = 0;
+    var classes = new Uint32Array(256), srtm = 0, valid = 0, voids = 0, other = 0;
     for (var i = 0; i < num.length; i++) {
       var quality = num[i], elevation = elevations[i];
       classes[quality]++;
