@@ -47,6 +47,10 @@ def verify(args: argparse.Namespace) -> dict:
     for key in ("DATA_SET_ID", "PRODUCT_VERSION_ID", "TARGET_NAME"):
         if g.get(key) != count_global.get(key):
             raise AssertionError(f"MEGT and MEGC labels disagree on {key}.")
+    if g.get("DATA_SET_ID") != "MGS-M-MOLA-5-MEGDR-L3-V1.0" or g.get("TARGET_NAME", "").upper() != "MARS":
+        raise AssertionError("Source labels do not identify the supported MOLA Mars MEGDR dataset.")
+    if g.get("PRODUCT_VERSION_ID") != "2.0":
+        raise AssertionError("Source labels do not identify MOLA product version 2.0.")
     for key in ("LINES", "LINE_SAMPLES"):
         if image.get(key) != count_image_meta.get(key):
             raise AssertionError(f"MEGT and MEGC image geometry disagrees on {key}.")
@@ -68,6 +72,13 @@ def verify(args: argparse.Namespace) -> dict:
     line_offset = number(proj["LINE_PROJECTION_OFFSET"], "LINE_PROJECTION_OFFSET")
     sample_offset = number(proj["SAMPLE_PROJECTION_OFFSET"], "SAMPLE_PROJECTION_OFFSET")
     lat_min, lat_max, lon_min, lon_max = args.bounds
+    if manifest.get("cropBounds") != {
+        "latitude": [lat_min, lat_max],
+        "longitudeEast": [lon_min, lon_max],
+    }:
+        raise AssertionError("Manifest crop bounds differ from the independently requested crop bounds.")
+    if manifest.get("countMask", {}).get("minimumObservationsPerBin") != args.min_count:
+        raise AssertionError("Manifest observation-count threshold differs from the verifier threshold.")
 
     row_start = max(0, math.ceil(line_offset - 1 - (lat_max - center_lat) * resolution - 1e-10))
     row_end = min(lines - 1, math.floor(line_offset - 1 - (lat_min - center_lat) * resolution + 1e-10))
@@ -93,8 +104,6 @@ def verify(args: argparse.Namespace) -> dict:
         if not math.isclose(actual, expected, rel_tol=0, abs_tol=1e-10):
             raise AssertionError(f"ASCII grid {key} is {actual}, expected {expected} from PDS pixel geometry.")
 
-    if g.get("TARGET_NAME", "").upper() != "MARS" or g.get("PRODUCT_VERSION_ID") != "2.0":
-        raise AssertionError("The source label is not the expected final-version MOLA Mars product.")
     if not math.isclose(resolution, 128.0, rel_tol=0, abs_tol=1e-9):
         raise AssertionError("The source label is not the supported 128-pixel/degree product.")
 
@@ -154,11 +163,24 @@ def verify(args: argparse.Namespace) -> dict:
     if manifest.get("outputGrid", {}).get("sha256") != sha256(grid_path):
         raise AssertionError("Manifest output-grid checksum does not match the generated ASCII grid.")
 
-    for source in manifest.get("sourceFiles", []):
-        source_path = {"MEGT44N180HB.LBL": dem_label, "MEGT44N180HB.IMG": dem_image,
-                       "MEGC44N180HB.LBL": count_label, "MEGC44N180HB.IMG": count_image}.get(source["name"].upper())
-        if source_path is None or source.get("sha256") != sha256(source_path):
-            raise AssertionError(f"Source checksum missing or incorrect for {source.get('name')}.")
+    expected_sources = {
+        dem_label.name.lower(): dem_label,
+        dem_image.name.lower(): dem_image,
+        count_label.name.lower(): count_label,
+        count_image.name.lower(): count_image,
+    }
+    source_records = manifest.get("sourceFiles")
+    if not isinstance(source_records, list) or len(source_records) != 4:
+        raise AssertionError("Manifest must contain exactly four paired MEGT/MEGC label and image source records.")
+    seen_sources = set()
+    for source in source_records:
+        name = Path(str(source.get("name", ""))).name.lower()
+        source_path = expected_sources.get(name)
+        if source_path is None or name in seen_sources or source.get("sha256") != sha256(source_path):
+            raise AssertionError(f"Source checksum missing, duplicated or incorrect for {source.get('name')}.")
+        seen_sources.add(name)
+    if seen_sources != set(expected_sources):
+        raise AssertionError("Manifest source-file records do not cover both labels and both binary images.")
 
     ordered = sorted(values)
     def quantile(p: float) -> float:
