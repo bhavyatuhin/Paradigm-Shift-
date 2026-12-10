@@ -184,10 +184,10 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
                 VERIFY.verify_manifest(manifest)
 
     def test_manifest_rejects_bbox_that_does_not_intersect_downloaded_tile(self):
-        with tempfile.TemporaryDirectory() as directory, \\
-             patch.object(VERIFY, "TILE_SIDE", 2), \\
-             patch.object(VERIFY, "CELL_COUNT", 4), \\
-             patch.object(VERIFY, "HGT_BYTES", 8), \\
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(VERIFY, "TILE_SIDE", 2), \
+             patch.object(VERIFY, "CELL_COUNT", 4), \
+             patch.object(VERIFY, "HGT_BYTES", 8), \
              patch.object(VERIFY, "NUM_BYTES", 4):
             manifest, _, _ = self._fixture(Path(directory))
             data = json.loads(manifest.read_text(encoding="utf-8"))
