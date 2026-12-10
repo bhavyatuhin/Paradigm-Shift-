@@ -180,12 +180,32 @@ def index_tile_files(paths: Iterable[Path]) -> dict[str, dict[str, Path]]:
     return by_tile
 
 
-def _granule_identifier(granule: Any) -> str | None:
+def _granule_metadata(granule: Any) -> dict[str, Any]:
+    """Return CMR metadata from an earthaccess granule or mapping."""
     try:
         meta = granule.get("meta", {})
-        return meta.get("concept-id") or meta.get("native-id")
-    except (AttributeError, TypeError):
-        return None
+    except AttributeError:
+        meta = getattr(granule, "meta", {})
+    return meta if isinstance(meta, dict) else {}
+
+
+def _granule_identifier(granule: Any) -> str | None:
+    meta = _granule_metadata(granule)
+    return meta.get("concept-id") or meta.get("native-id")
+
+
+def _validate_granule_collection(granules: Iterable[Any]) -> None:
+    """Fail closed unless every CMR result proves the requested collection."""
+    for granule in granules:
+        metadata = _granule_metadata(granule)
+        collection_id = metadata.get("collection-concept-id")
+        if collection_id != COLLECTION_CONCEPT_ID:
+            identifier = _granule_identifier(granule) or "<unknown granule>"
+            raise NASADEMError(
+                f"CMR granule {identifier} belongs to collection "
+                f"{collection_id or '<missing collection ID>'}, expected "
+                f"{COLLECTION_CONCEPT_ID}. Refusing mixed or unverifiable source data."
+            )
 
 
 def download_tiles(
@@ -203,12 +223,13 @@ def download_tiles(
     raw_dir.mkdir(parents=True, exist_ok=True)
     earthaccess.login()
     granules = earthaccess.search_data(
-        short_name=PRODUCT, version=VERSION, bounding_box=bbox, count=-1
+        concept_id=COLLECTION_CONCEPT_ID, bounding_box=bbox, count=-1
     )
     if not granules:
         raise NASADEMError(
             "NASA CMR returned no NASADEM_HGT V001 granules for the requested bounding box"
         )
+    _validate_granule_collection(granules)
     downloaded = earthaccess.download(
         granules, local_path=str(raw_dir), threads=2, show_progress=True
     )
@@ -289,7 +310,8 @@ def main(argv: list[str] | None = None) -> int:
             },
             "selection": {
                 "boundingBoxWgs84WestSouthEastNorth": list(bbox),
-                "selectionMethod": "NASA CMR granule search for NASADEM_HGT V001 intersecting the explicitly supplied bbox",
+                "selectionMethod": "NASA CMR granule search constrained by the exact collection concept ID and explicitly supplied bbox",
+                "selectedCollectionConceptId": COLLECTION_CONCEPT_ID,
                 "cmrGranuleConceptIds": granule_concept_ids,
             },
             "downloadedGranuleFiles": source_archives,
