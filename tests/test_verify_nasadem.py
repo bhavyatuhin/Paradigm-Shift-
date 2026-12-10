@@ -7,6 +7,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+FETCH_PATH = Path(__file__).resolve().parents[1] / "tools" / "fetch_nasadem.py"
+FETCH_SPEC = importlib.util.spec_from_file_location("fetch_nasadem_pipeline", FETCH_PATH)
+FETCH = importlib.util.module_from_spec(FETCH_SPEC)
+FETCH_SPEC.loader.exec_module(FETCH)
+
 MODULE_PATH = Path(__file__).resolve().parents[1] / "tools" / "verify_nasadem.py"
 SPEC = importlib.util.spec_from_file_location("verify_nasadem", MODULE_PATH)
 VERIFY = importlib.util.module_from_spec(SPEC)
@@ -79,6 +84,53 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
         self.assertEqual(result["totalEligibleCells"], 1)
         self.assertEqual(result["downloadedFileCount"], 1)
         self.assertTrue(result["verifiedTiles"][0]["sha256Verified"])
+
+    def test_acquisition_manifest_passes_the_separate_independent_verifier(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "nasadem"
+            downloads = output / "downloads"
+            downloads.mkdir(parents=True)
+            hgt = output / "NASADEM_HGT_n00e000.hgt"
+            num = output / "NASADEM_HGT_n00e000.num"
+            hgt.write_bytes(struct.pack(">hhhh", 100, 200, 300, 400))
+            num.write_bytes(bytes([1, 1, 1, 1]))
+            archive = downloads / "NASADEM_HGT_granule.zip"
+            archive.write_bytes(b"mock CMR granule archive")
+
+            with patch.object(FETCH, "TILE_SIDE", 2), \
+                 patch.object(FETCH, "HGT_BYTES", 8), \
+                 patch.object(FETCH, "NUM_BYTES", 4):
+                report = FETCH.inspect_tile(hgt, num)
+            for role, path in (("hgt", hgt), ("num", num)):
+                report["sourceFiles"][role]["relativePath"] = path.relative_to(output).as_posix()
+            archive_report = {
+                "name": archive.name,
+                "relativePath": archive.relative_to(output).as_posix(),
+                "bytes": archive.stat().st_size,
+                "sha256": FETCH.sha256_file(archive)
+            }
+
+            with patch.object(FETCH, "TILE_SIDE", 2), \
+                 patch.object(FETCH, "HGT_BYTES", 8), \
+                 patch.object(FETCH, "NUM_BYTES", 4), \
+                 patch.object(FETCH, "download_tiles", return_value=(
+                     [report], [archive_report], ["G123456-LPCLOUD"]
+                 )):
+                exit_code = FETCH.main([
+                    "--bbox", "90", "20", "91", "21",
+                    "--output-dir", str(output)
+                ])
+
+            self.assertEqual(exit_code, 0)
+            with patch.object(VERIFY, "TILE_SIDE", 2), \
+                 patch.object(VERIFY, "CELL_COUNT", 4), \
+                 patch.object(VERIFY, "HGT_BYTES", 8), \
+                 patch.object(VERIFY, "NUM_BYTES", 4):
+                result = VERIFY.verify_manifest(output / "nasadem-source-manifest.json")
+            self.assertTrue(result["ok"])
+            self.assertEqual(result["verifiedTiles"][0]["tile"], "n00e000")
+            self.assertEqual(result["totalEligibleCells"], 4)
+            self.assertEqual(result["verifiedDownloadedFiles"], [archive.name])
 
     def test_source_tampering_is_detected_by_recomputed_checksum(self):
         with tempfile.TemporaryDirectory() as directory, \
