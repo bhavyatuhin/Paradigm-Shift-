@@ -1033,7 +1033,7 @@ test('NASADEM quality summary is recomputed from paired HGT and NUM bytes', () =
   assert.equal(summary.nonSrtmOrOtherClassCells, 1);
   assert.equal(summary.srtmValidElevationFractionOfWholeTile, 0.25);
   assert.equal(summary.srtmValidElevationFractionWithinNum1To23, 0.5);
-  assert.equal(Terrain.summarizeNasademQuality(new Int16Array([1]), new Uint8Array([1])).ok, false);
+  assert.equal(Terrain.summarizeNasademQuality(new Int16Array([1]), new Uint8Array([1, 1])).ok, false);
 });
 
 test('NASADEM acquisition manifest validates dataset identity, NUM histogram, complete paired files and checksums', () => {
@@ -1061,6 +1061,7 @@ test('NASADEM acquisition manifest validates dataset identity, NUM histogram, co
         srtmSourceCellsNum1To23: cells - 2,
         srtmSourceCellsWithNonVoidElevation: cells - 3,
         srtmSourceVoidCells: 1,
+        nonSrtmOrOtherClassCells: 1,
         srtmValidElevationFractionOfWholeTile: (cells - 3) / cells,
         srtmValidElevationFractionWithinNum1To23: (cells - 3) / (cells - 2)
       }
