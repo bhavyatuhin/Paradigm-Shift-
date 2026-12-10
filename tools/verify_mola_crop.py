@@ -139,6 +139,18 @@ def verify(args: argparse.Namespace) -> dict:
         raise AssertionError("Manifest masked-cell count differs from independent source verification.")
     if manifest.get("countMask", {}).get("countHistogram") != histogram:
         raise AssertionError("Manifest observation-count histogram differs from independent source verification.")
+    # Rebuild the coverage curve independently from source MEGC bytes, not from
+    # the converter's manifest summary.
+    sensitivity = []
+    for threshold in sorted(value for value, count in histogram.items() if int(value) > 0 and count > 0):
+        valid_at_threshold = sum(count for value, count in histogram.items() if int(value) >= threshold)
+        sensitivity.append({
+            "minimumObservationsPerBin": int(threshold),
+            "validCells": valid_at_threshold,
+            "validFraction": valid_at_threshold / (nrows * ncols),
+        })
+    if manifest.get("countMask", {}).get("coverageSensitivity") != sensitivity:
+        raise AssertionError("Manifest count-threshold coverage sensitivity differs from independently decoded MEGC bytes.")
     if manifest.get("outputGrid", {}).get("sha256") != sha256(grid_path):
         raise AssertionError("Manifest output-grid checksum does not match the generated ASCII grid.")
 
