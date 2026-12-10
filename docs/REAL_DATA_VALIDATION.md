@@ -35,6 +35,21 @@ Source image SHA-256 values:
 | `megt44n180hb.img` | `951de9b021808027f4b96e4fa82e1f4f9e621b2ddf978bc2ef235cd3d7dbf3c5` |
 | `megc44n180hb.img` | `22d6e0817dfbe86c2fc54646cb09bce7f777dc936d06c559717614d47d0b097c` |
 
+The independent verifier also recomputes the count-threshold coverage curve directly from MEGC bytes. The thresholds below are the positive observation-count classes actually present in the crop, not recommended or scientifically validated cutoffs:
+
+| Minimum MEGC observations per bin | Valid cells | Fraction of crop |
+|---:|---:|---:|
+| 1 | 26,422 | 32.2534% |
+| 2 | 14,472 | 17.6660% |
+| 3 | 3,152 | 3.8477% |
+| 4 | 1,177 | 1.4368% |
+| 5 | 170 | 0.2075% |
+| 6 | 53 | 0.0647% |
+| 7 | 5 | 0.0061% |
+| 8 | 1 | 0.0012% |
+
+The coverage curve is a descriptive sensitivity diagnostic. It makes the sparse spatial support explicit and is independently reconciled against the original count raster; it does not establish that any observation threshold is scientifically adequate.
+
 The workflow also passed a common-grid terrain-pipeline smoke test for a 10 km radius footprint centered at 18.65°N, 226.2°E, with 500 m output spacing and a 500 m derivative baseline. The permissive 20% coverage threshold is explicitly a software integration threshold only:
 
 - 702 / 1,257 output cells were valid (55.85%);
@@ -63,6 +78,6 @@ The NASADEM acquisition path now queries the exact CMR collection concept ID `C2
 No genuine NASADEM footprint has yet been acquired for this experiment. The Earth footprint must be explicitly selected and recorded before acquisition. The downloader retrieves complete 1° source tiles intersecting the requested bbox; it does not silently crop those source files to the bbox. Earthdata credentials must remain outside source control and logs.
 
 The MOLA workflow artifact and its verification outputs are retained in the GitHub Actions run:
-https://github.com/bhavyatuhin/Paradigm-Shift-/actions/runs/48608447046
+https://github.com/bhavyatuhin/Paradigm-Shift-/actions/runs/48613345182
 
 The real source binaries are not committed to the repository. Their PDS product identity and checksums are recorded above and in the workflow artifact manifest.
