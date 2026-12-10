@@ -167,9 +167,31 @@ def verify_manifest(manifest_path: Path) -> dict:
     if selection.get("selectedCollectionConceptId") != COLLECTION_ID:
         raise VerificationError("Manifest selection does not identify the exact NASADEM CMR collection")
     granule_ids = selection.get("cmrGranuleConceptIds")
-    if (not isinstance(granule_ids, list)
-            or any(not isinstance(item, str) or not item.startswith("G") for item in granule_ids)):
-        raise VerificationError("Manifest CMR granule concept IDs are missing or malformed")
+    granule_records = selection.get("cmrGranules")
+    if not isinstance(granule_ids, list) or not isinstance(granule_records, list) or not granule_records:
+        raise VerificationError("Manifest CMR granule IDs and provenance records are required")
+    record_ids = []
+    for record in granule_records:
+        if not isinstance(record, dict):
+            raise VerificationError("Manifest contains an invalid CMR granule provenance record")
+        concept_id = record.get("conceptId")
+        if (not isinstance(concept_id, str)
+                or not re.fullmatch(r"G\\d+-LPCLOUD", concept_id)
+                or record.get("collectionConceptId") != COLLECTION_ID):
+            raise VerificationError("CMR granule record has an invalid concept ID or collection identity")
+        for optional_key in ("nativeId", "producerGranuleId", "granuleUr", "timeStart", "timeEnd", "updated"):
+            if optional_key in record and (not isinstance(record[optional_key], str) or not record[optional_key]):
+                raise VerificationError(f"CMR granule field {optional_key} must be a non-empty string")
+        record_ids.append(concept_id)
+    if len(record_ids) != len(set(record_ids)) or sorted(record_ids) != sorted(granule_ids):
+        raise VerificationError("CMR granule provenance records and concept-ID list do not match uniquely")
+    bbox = selection.get("boundingBoxWgs84WestSouthEastNorth")
+    if (not isinstance(bbox, list) or len(bbox) != 4
+            or any(not isinstance(value, (int, float)) for value in bbox)):
+        raise VerificationError("Manifest researcher-selected WGS84 bounding box is missing or malformed")
+    west, south, east, north = bbox
+    if not (-180 <= west < east <= 180 and -56 <= south < north <= 60 and east - west <= 180):
+        raise VerificationError("Manifest NASADEM bounding box is outside product coverage or crosses the antimeridian")
     if (dataset.get("shortName") != PRODUCT or dataset.get("version") != VERSION
             or dataset.get("collectionConceptId") != COLLECTION_ID or dataset.get("doi") != DOI
             or dataset.get("verticalReference") != "EGM96 geoid"
@@ -182,8 +204,8 @@ def verify_manifest(manifest_path: Path) -> dict:
     if len(keys) != len(set(keys)):
         raise VerificationError("Manifest contains duplicate tile records")
     download_files = manifest.get("downloadedGranuleFiles", [])
-    if not isinstance(download_files, list):
-        raise VerificationError("Manifest downloadedGranuleFiles must be a list")
+    if not isinstance(download_files, list) or not download_files:
+        raise VerificationError("Manifest must contain downloaded CMR granule files")
     verified_downloads = []
     for item in download_files:
         if not isinstance(item, dict):
@@ -199,6 +221,12 @@ def verify_manifest(manifest_path: Path) -> dict:
         verified_downloads.append(path.name)
 
     verified = [verify_tile(tile, root) for tile in tiles]
+    for tile in tiles:
+        match = TILE_RE.search(str(tile.get("tile", "")))
+        tile_lat = int(match.group(2)) * (-1 if match.group(1).lower() == "s" else 1)
+        tile_lon = int(match.group(4)) * (-1 if match.group(3).lower() == "w" else 1)
+        if not (tile_lat < north and tile_lat + 1 > south and tile_lon < east and tile_lon + 1 > west):
+            raise VerificationError(f"Tile {tile.get('tile')} does not intersect the researcher-selected bbox")
     return {
         "ok": True,
         "manifest": str(manifest_path),
