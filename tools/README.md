@@ -29,7 +29,7 @@ The bounding box is WGS84 longitude/latitude in decimal degrees, with `west sout
 Outputs:
 - `downloads/` — untouched downloaded granule files/archives;
 - extracted `.hgt`, `.num` and optional `.swb` source files;
-- `nasadem-source-manifest.json` — schema-versioned dataset identity, exact CMR collection identity, unique granule concept IDs and available granule metadata, researcher-selected bounding box, raw archive checksums, HGT/NUM SHA-256 checksums, dimensions, NUM class counts, conservative valid-cell fractions and independently decoded source samples.
+- `nasadem-source-manifest.json` — schema v1.1.0 with dataset identity, exact CMR collection identity, unique granule concept IDs and available granule metadata, researcher-selected bounding box, raw archive checksums, HGT/NUM SHA-256 checksums, dimensions, NUM class counts, conservative valid-cell fractions and independently decoded source samples.
 
 The verification pass independently decodes HGT bytes as big-endian signed 16-bit integers and pairs each cell with its NUM byte. It checks exact dimensions, matching tile corners and complete sample counts. It does not alter source rasters, resample them or claim that a particular footprint is scientifically appropriate.
 
@@ -45,7 +45,7 @@ The downloader fails closed if CMR returns duplicate HGT/NUM files for the same 
 
 ## Connect to the existing terrain engine
 
-The browser terrain module already parses paired NASADEM `.hgt` and `.num` files and applies the conservative NUM 1–23 source mask during common-scale terrain analysis. Import the paired source files into the existing NASADEM tile workflow; retain the generated manifest with the analysis export. The acquisition utility deliberately does not rewrite or pre-process the HGT/NUM grids.
+The browser terrain module validates schema v1.1.0, the exact CMR collection and granule records, the researcher-selected bbox and its complete expected tile inventory before checking imported HGT/NUM bytes. Older v1.0.0 manifests are intentionally rejected because they do not carry the new required CMR and coverage provenance; reacquire the source manifest with the current downloader. The browser applies the conservative NUM 1–23 source mask during common-scale terrain analysis. Import the paired source files into the existing NASADEM tile workflow; retain the generated manifest with the analysis export. The acquisition utility deliberately does not rewrite or pre-process the HGT/NUM grids.
 
 A successful download and byte-level verification establish source-file integrity and format consistency, not scientific validation of an Earth–Mars comparison. A selected footprint still needs adequate coverage, documented research rationale, matched physical support and independent terrain-analysis checks.
 
