@@ -86,7 +86,7 @@
       }
       seen.set(name, actual);
     });
-    var tileKeys = Array.from(new Set(files.map(function (f) { return tileByName[String(f.file).split(/[\\/]/).pop().toLowerCase()]; })));
+    var tileKeys = Array.from(new Set(files.map(function (f) { return tileByName.get(String(f.file).split(/[\\/]/).pop().toLowerCase()); })));
     tileKeys.forEach(function (key) {
       var record = manifest.tiles.find(function (t) { return t.tile.toLowerCase() === key; });
       var hgtName = record.sourceFiles.hgt.name.split(/[\\/]/).pop().toLowerCase();
