@@ -33,6 +33,14 @@ Outputs:
 
 The verification pass independently decodes HGT bytes as big-endian signed 16-bit integers and pairs each cell with its NUM byte. It checks exact dimensions, matching tile corners and complete sample counts. It does not alter source rasters, resample them or claim that a particular footprint is scientifically appropriate.
 
+After acquisition, run the separate verifier against the saved manifest and its containing directory:
+
+```sh
+python tools/verify_nasadem.py --manifest data/raw/nasadem/nasadem-source-manifest.json
+```
+
+The verifier reopens the original HGT/NUM bytes, recomputes SHA-256 digests, independently decodes the paired rasters, and reconciles every NUM histogram, conservative SRTM-valid count, void count, valid-cell fraction and selected source sample against the manifest. It rejects missing files, path escapes, duplicate tile records, changed bytes and inconsistent metadata. A successful check verifies source integrity and manifest consistency; it does not validate the scientific suitability of the chosen footprint.
+
 The downloader fails closed if CMR returns duplicate HGT/NUM files for the same tile or if any returned tile has only one member of the pair. It does not silently overwrite an earlier source file or omit a partially retrieved tile; resolve the source ambiguity or retry the acquisition before using the manifest.
 
 ## Connect to the existing terrain engine
