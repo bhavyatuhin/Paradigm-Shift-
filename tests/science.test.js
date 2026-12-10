@@ -1054,7 +1054,7 @@ test('NASADEM acquisition manifest validates dataset identity, NUM histogram, co
     { file: 'NASADEM_HGT_n00e000.num', bytes: cells, sha256: shaNum }
   ];
   const valid = Terrain.validateNasademManifest(manifest, files);
-  assert.equal(valid.ok, true);
+  assert.equal(valid.ok, true, valid.reason || 'NASADEM manifest unexpectedly failed validation');
   assert.deepEqual(valid.verifiedTiles, ['n00e000']);
   assert.equal(Terrain.validateNasademManifest(manifest, files.slice(0, 1)).ok, false);
   assert.equal(Terrain.validateNasademManifest(manifest, files.map((f, i) => i ? f : { ...f, sha256: 'c'.repeat(64) })).ok, false);
