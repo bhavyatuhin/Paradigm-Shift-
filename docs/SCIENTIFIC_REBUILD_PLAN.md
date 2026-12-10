@@ -128,7 +128,9 @@ A candidate cannot be called a ranked analog unless:
 
 ## 8. Current implementation status and next validation
 
-The initial repository recovery and baseline audit are complete on `scientific-rebuild`. The branch now contains extracted scientific modules, a deterministic test suite, CI, physical terrain-baseline handling, global longitude seam handling, explicit planetary import metadata, a narrow MOLA PDS3 crop converter, provenance manifests, and climate-source acceptance safeguards. See [SCIENTIFIC_AUDIT.md](./SCIENTIFIC_AUDIT.md) for the exact changes and evidence.
+The initial repository recovery and baseline audit are complete on `scientific-rebuild`. The branch now contains extracted scientific modules, a deterministic test suite, CI, physical terrain-baseline handling, global longitude seam handling, explicit planetary import metadata, a narrow MOLA PDS3 crop converter, provenance manifests, and climate-source acceptance safeguards. See [SCIENTIFIC_AUDIT.md](./SCIENTIFIC_AUDIT.md) for the baseline findings.
+
+**New real-data evidence (2026-12-10):** the MOLA MEGT/MEGC workflow has now downloaded and processed a genuine Olympus Mons-region PDS3 product, independently reconstructed every output crop cell, and verified the source and output checksums. The 20% terrain-pipeline threshold was only a permissive integration smoke test; the 90% diagnostic correctly returned `insufficient_coverage` and withheld footprint metrics. This is a real planetary-data integration success, not a validated analog result. The complete source identity, crop geometry, masks, checksums, coverage diagnostics and limitations are recorded in [REAL_DATA_VALIDATION.md](./REAL_DATA_VALIDATION.md).
 
 The highest-priority remaining work is no longer interface development. It is real-data validation:
 
