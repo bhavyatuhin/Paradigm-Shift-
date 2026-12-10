@@ -94,7 +94,7 @@ class NASADEMIngestionTests(unittest.TestCase):
                 "collection-concept-id": "C0000000000-LPCLOUD"
             }
         }]
-        with tempfile.TemporaryDirectory() as directory, \\
+        with tempfile.TemporaryDirectory() as directory, \
              patch.dict(sys.modules, {"earthaccess": earthaccess}):
             with self.assertRaisesRegex(NAS.NASADEMError, "expected " + NAS.COLLECTION_CONCEPT_ID):
                 NAS.download_tiles((90.0, 20.0, 91.0, 21.0), Path(directory))
@@ -103,7 +103,7 @@ class NASADEMIngestionTests(unittest.TestCase):
     def test_download_tiles_rejects_granules_without_collection_provenance(self):
         earthaccess = Mock()
         earthaccess.search_data.return_value = [{"meta": {"concept-id": "G123456-LPCLOUD"}}]
-        with tempfile.TemporaryDirectory() as directory, \\
+        with tempfile.TemporaryDirectory() as directory, \
              patch.dict(sys.modules, {"earthaccess": earthaccess}):
             with self.assertRaisesRegex(NAS.NASADEMError, "missing collection ID"):
                 NAS.download_tiles((90.0, 20.0, 91.0, 21.0), Path(directory))
