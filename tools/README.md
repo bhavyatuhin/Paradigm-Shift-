@@ -79,7 +79,7 @@ python tools/mola_megdr_to_ascii.py --dem-label MEGT88N000HB.LBL --dem-image MEG
 
 The command creates:
 - an ESRI ASCII elevation crop in metres, with count-masked cells set to -9999;
-- a JSON manifest containing product IDs, versions, coordinate system, vertical datum, body radius, temporal support, crop geometry, count coverage, source-file SHA-256 checksums and output checksum.
+- a JSON manifest containing product IDs, versions, coordinate system, vertical datum, body radius, temporal support, crop geometry, count coverage, source-file SHA-256 checksums, output checksum and an explicit `not_provided` per-bin vertical-uncertainty status (MEGC observation counts are not an uncertainty estimate).
 
 If the requested crop has no cells meeting the count threshold, the converter stops rather than creating an empty dataset.
 
