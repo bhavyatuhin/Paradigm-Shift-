@@ -33,6 +33,8 @@ Outputs:
 
 The verification pass independently decodes HGT bytes as big-endian signed 16-bit integers and pairs each cell with its NUM byte. It checks exact dimensions, matching tile corners and complete sample counts. It does not alter source rasters, resample them or claim that a particular footprint is scientifically appropriate.
 
+The downloader fails closed if CMR returns duplicate HGT/NUM files for the same tile or if any returned tile has only one member of the pair. It does not silently overwrite an earlier source file or omit a partially retrieved tile; resolve the source ambiguity or retry the acquisition before using the manifest.
+
 ## Connect to the existing terrain engine
 
 The browser terrain module already parses paired NASADEM `.hgt` and `.num` files and applies the conservative NUM 1–23 source mask during common-scale terrain analysis. Import the paired source files into the existing NASADEM tile workflow; retain the generated manifest with the analysis export. The acquisition utility deliberately does not rewrite or pre-process the HGT/NUM grids.
