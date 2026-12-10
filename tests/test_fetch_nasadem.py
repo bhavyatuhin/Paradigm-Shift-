@@ -58,7 +58,10 @@ class NASADEMIngestionTests(unittest.TestCase):
 
             earthaccess = Mock()
             earthaccess.search_data.return_value = [
-                {"meta": {"concept-id": "G123456-LPCLOUD"}}
+                {"meta": {
+                    "concept-id": "G123456-LPCLOUD",
+                    "collection-concept-id": NAS.COLLECTION_CONCEPT_ID
+                }}
             ]
             earthaccess.download.return_value = [str(archive)]
             with patch.dict(sys.modules, {"earthaccess": earthaccess}), \
@@ -71,7 +74,7 @@ class NASADEMIngestionTests(unittest.TestCase):
 
             earthaccess.login.assert_called_once()
             earthaccess.search_data.assert_called_once_with(
-                short_name=NAS.PRODUCT, version=NAS.VERSION,
+                concept_id=NAS.COLLECTION_CONCEPT_ID,
                 bounding_box=(90.0, 20.0, 91.0, 21.0), count=-1
             )
             earthaccess.download.assert_called_once()
@@ -82,6 +85,29 @@ class NASADEMIngestionTests(unittest.TestCase):
             self.assertEqual(archives[0]["sha256"], NAS.sha256_file(archive))
             self.assertTrue((root / "output" / "NASADEM_HGT_n00e000.hgt").is_file())
             self.assertTrue((root / "output" / "NASADEM_HGT_n00e000.num").is_file())
+
+    def test_download_tiles_rejects_granules_from_another_collection(self):
+        earthaccess = Mock()
+        earthaccess.search_data.return_value = [{
+            "meta": {
+                "concept-id": "G999999-LPCLOUD",
+                "collection-concept-id": "C0000000000-LPCLOUD"
+            }
+        }]
+        with tempfile.TemporaryDirectory() as directory, \\
+             patch.dict(sys.modules, {"earthaccess": earthaccess}):
+            with self.assertRaisesRegex(NAS.NASADEMError, "expected " + NAS.COLLECTION_CONCEPT_ID):
+                NAS.download_tiles((90.0, 20.0, 91.0, 21.0), Path(directory))
+        earthaccess.download.assert_not_called()
+
+    def test_download_tiles_rejects_granules_without_collection_provenance(self):
+        earthaccess = Mock()
+        earthaccess.search_data.return_value = [{"meta": {"concept-id": "G123456-LPCLOUD"}}]
+        with tempfile.TemporaryDirectory() as directory, \\
+             patch.dict(sys.modules, {"earthaccess": earthaccess}):
+            with self.assertRaisesRegex(NAS.NASADEMError, "missing collection ID"):
+                NAS.download_tiles((90.0, 20.0, 91.0, 21.0), Path(directory))
+        earthaccess.download.assert_not_called()
 
     def test_download_tiles_stops_when_cmr_returns_no_granules(self):
         earthaccess = Mock()
