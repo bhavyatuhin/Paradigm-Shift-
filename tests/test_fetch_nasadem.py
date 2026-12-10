@@ -42,6 +42,26 @@ class NASADEMIngestionTests(unittest.TestCase):
             self.assertEqual(report["sourceFiles"]["hgt"]["sha256"], NAS.sha256_file(hgt))
             self.assertEqual(report["independentSourceSamples"][0]["elevation_m"], 1)
 
+    def test_duplicate_tile_files_are_rejected_instead_of_overwritten(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first = root / "a" / "n00e000.hgt"
+            second = root / "b" / "n00e000.hgt"
+            first.parent.mkdir()
+            second.parent.mkdir()
+            first.write_bytes(b"first")
+            second.write_bytes(b"second")
+            with self.assertRaisesRegex(NAS.NASADEMError, "Duplicate HGT"):
+                NAS.index_tile_files([first, second])
+
+    def test_incomplete_downloaded_tile_is_not_silently_omitted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            hgt = root / "n00e000.hgt"
+            hgt.write_bytes(b"source")
+            with self.assertRaisesRegex(NAS.NASADEMError, "Incomplete NASADEM source tile pairs"):
+                NAS.index_tile_files([hgt])
+
     def test_mismatched_tile_pair_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
