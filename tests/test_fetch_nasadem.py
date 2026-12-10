@@ -46,7 +46,10 @@ class NASADEMIngestionTests(unittest.TestCase):
     def test_download_tiles_records_cmr_granules_and_verifies_extracted_pair(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            archive = root / "NASADEM_HGT_test.zip"
+            output_dir = root / "output"
+            raw_dir = output_dir / "downloads"
+            raw_dir.mkdir(parents=True)
+            archive = raw_dir / "NASADEM_HGT_test.zip"
             with zipfile.ZipFile(archive, "w") as zipped:
                 zipped.writestr("nested/NASADEM_HGT_n00e000.hgt", bytes.fromhex(
                     "0001 0002 0003 0004"
@@ -63,7 +66,7 @@ class NASADEMIngestionTests(unittest.TestCase):
                  patch.object(NAS, "HGT_BYTES", 8), \
                  patch.object(NAS, "NUM_BYTES", 4):
                 reports, archives, concept_ids = NAS.download_tiles(
-                    (90.0, 20.0, 91.0, 21.0), root / "output"
+                    (90.0, 20.0, 91.0, 21.0), output_dir
                 )
 
             earthaccess.login.assert_called_once()
