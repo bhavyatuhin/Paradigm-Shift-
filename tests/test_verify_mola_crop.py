@@ -78,6 +78,12 @@ class MolaIndependentVerificationTests(unittest.TestCase):
         self.assertEqual(result["validCells"], 2)
         self.assertEqual(result["maskedCells"], 2)
 
+    def test_verifier_rejects_uncertainty_claims_that_confuse_counts_with_error(self):
+        self.manifest["measurementUncertainty"]["status"] = "estimated_from_counts"
+        self._write_manifest()
+        with self.assertRaisesRegex(AssertionError, "uncertainty is not provided"):
+            VERIFY.verify(self._args())
+
     def test_verifier_rejects_tampered_count_threshold_sensitivity(self):
         self.manifest["countMask"]["coverageSensitivity"][0]["validCells"] += 1
         self._write_manifest()
