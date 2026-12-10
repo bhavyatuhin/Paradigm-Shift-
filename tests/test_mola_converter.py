@@ -108,6 +108,8 @@ class MolaConverterTests(unittest.TestCase):
         self.assertEqual(manifest["countMask"]["validFraction"], 0.5)
         self.assertEqual(manifest["latitudeType"], "planetocentric")
         self.assertEqual(manifest["valueUnit"], "m")
+        self.assertEqual(manifest["measurementUncertainty"]["status"], "not_provided")
+        self.assertIn("MEGC counts are not an uncertainty estimate", manifest["measurementUncertainty"]["reason"])
 
     def test_mismatched_dem_and_count_resolution_is_rejected(self):
         self.count_label.write_text(make_label("counts", self.count_image.name, line_offset=3.5), encoding="ascii")
