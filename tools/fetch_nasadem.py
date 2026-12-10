@@ -209,7 +209,7 @@ def _granule_provenance(granules: Iterable[Any]) -> list[dict[str, Any]]:
                 f"{collection_id or '<missing collection ID>'}, expected "
                 f"{COLLECTION_CONCEPT_ID}. Refusing mixed or unverifiable source data."
             )
-        if not isinstance(concept_id, str) or not re.fullmatch(r"G\\d+-LPCLOUD", concept_id):
+        if not isinstance(concept_id, str) or not re.fullmatch(r"G\d+-LPCLOUD", concept_id):
             raise NASADEMError("CMR returned a granule without a valid LPCLOUD granule concept ID.")
         if concept_id in seen:
             raise NASADEMError(f"CMR returned duplicate granule concept ID {concept_id}.")
