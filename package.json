@@ -1,0 +1,9 @@
+{
+  "name": "paradigm-shift-science",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reproducible tests for Paradigm Shift scientific modules",
+  "scripts": {
+    "test:science": "node --test tests/*.test.js"
+  }
+}

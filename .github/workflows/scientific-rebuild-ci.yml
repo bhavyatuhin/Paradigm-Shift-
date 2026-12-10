@@ -1,0 +1,51 @@
+name: Scientific rebuild CI
+
+on:
+  push:
+    branches:
+      - scientific-rebuild
+  pull_request:
+    branches:
+      - main
+      - scientific-rebuild
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scientific-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out scientific rebuild
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.head_ref || 'scientific-rebuild' }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in science/*.js tools/*.js tests/*.test.js; do
+            node --check "$file"
+          done
+
+      - name: Run scientific JavaScript tests
+        run: npm run test:science
+
+      - name: Compile Python tools and tests
+        run: python -m compileall -q tools tests
+
+      - name: Run Python data-processing tests
+        run: python -m unittest discover -s tests -p 'test_*.py'

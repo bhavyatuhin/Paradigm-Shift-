@@ -1,0 +1,80 @@
+name: MOLA real-data integration
+
+on:
+  push:
+    branches:
+      - scientific-rebuild
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real-mola-crop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out scientific rebuild
+        uses: actions/checkout@v4
+        with:
+          ref: scientific-rebuild
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js for the live NASA POWER check
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify live NASA POWER monthly response with the production parser
+        run: node tools/verify_power_monthly.js
+
+      - name: Download archived NASA MOLA MEGT and MEGC products
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .data/mola
+          base="https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg128"
+          for file in megt44n180hb.lbl megt44n180hb.img megc44n180hb.lbl megc44n180hb.img; do
+            curl --fail --location --retry 4 --retry-delay 3 --connect-timeout 30 --output ".data/mola/$file" "$base/$file"
+          done
+          test "$(stat -c%s .data/mola/megt44n180hb.img)" = "129761280"
+          test "$(stat -c%s .data/mola/megc44n180hb.img)" = "64880640"
+
+      - name: Convert observed-bin MOLA crop near Olympus Mons
+        run: |
+          python tools/mola_megdr_to_ascii.py \
+            --dem-label .data/mola/megt44n180hb.lbl \
+            --dem-image .data/mola/megt44n180hb.img \
+            --count-label .data/mola/megc44n180hb.lbl \
+            --count-image .data/mola/megc44n180hb.img \
+            --bounds 17.5 19.5 225 227.5 \
+            --min-count 1 \
+            --output artifacts/mola-olympus-region.asc
+
+      - name: Independently verify every exported grid cell against source binaries
+        run: |
+          python tools/verify_mola_crop.py \
+            --dem-label .data/mola/megt44n180hb.lbl \
+            --dem-image .data/mola/megt44n180hb.img \
+            --count-label .data/mola/megc44n180hb.lbl \
+            --count-image .data/mola/megc44n180hb.img \
+            --grid artifacts/mola-olympus-region.asc \
+            --manifest artifacts/mola-olympus-region.json \
+            --bounds 17.5 19.5 225 227.5 \
+            --min-count 1 \
+            --output artifacts/mola-olympus-verification.json
+
+      - name: Verify common-grid terrain analysis on real MOLA crop
+        run: node tools/verify_mola_terrain_pipeline.js artifacts/mola-olympus-region.asc artifacts/mola-olympus-region.json
+
+      - name: Upload real-data crop, provenance manifest and verification report
+        uses: actions/upload-artifact@v4
+        with:
+          name: mola-real-data-olympus-region
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30

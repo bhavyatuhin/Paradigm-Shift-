@@ -1,0 +1,2 @@
+# Optional NASA Earthdata discovery and download client for tools/fetch_nasadem.py
+earthaccess>=0.13,<1.0
