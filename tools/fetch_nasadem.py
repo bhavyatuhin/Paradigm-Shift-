@@ -148,6 +148,38 @@ def inspect_tile(hgt: Path, num: Path) -> dict[str, Any]:
     }
 
 
+def index_tile_files(paths: Iterable[Path]) -> dict[str, dict[str, Path]]:
+    """Build an unambiguous HGT/NUM inventory; never silently overwrite duplicates."""
+    by_tile: dict[str, dict[str, Path]] = {}
+    for path in sorted(paths, key=lambda item: str(item).casefold()):
+        role = path.suffix.lower().lstrip(".")
+        if role not in {"hgt", "num"}:
+            continue
+        key = tile_key(path.name)
+        members = by_tile.setdefault(key, {})
+        if role in members:
+            previous = members[role]
+            raise NASADEMError(
+                f"Duplicate {role.upper()} source files resolve to tile {key}: "
+                f"{previous} and {path}. Resolve the granule ambiguity before ingestion."
+            )
+        members[role] = path
+
+    incomplete = {
+        key: sorted({"HGT", "NUM"} - {role.upper() for role in members})
+        for key, members in by_tile.items()
+        if set(members) != {"hgt", "num"}
+    }
+    if incomplete:
+        details = "; ".join(
+            f"{key} missing {', '.join(missing)}" for key, missing in sorted(incomplete.items())
+        )
+        raise NASADEMError(
+            "Incomplete NASADEM source tile pairs were returned by CMR: " + details
+        )
+    return by_tile
+
+
 def _granule_identifier(granule: Any) -> str | None:
     try:
         meta = granule.get("meta", {})
@@ -188,17 +220,10 @@ def download_tiles(
         elif path.suffix.lower() in {".hgt", ".num", ".swb"}:
             extracted.append(path)
 
-    by_tile: dict[str, dict[str, Path]] = {}
-    for path in extracted:
-        if path.suffix.lower() not in {".hgt", ".num"}:
-            continue
-        key = tile_key(path.name)
-        by_tile.setdefault(key, {})[path.suffix.lower()[1:]] = path
+    by_tile = index_tile_files(extracted)
 
     reports = []
     for key, members in sorted(by_tile.items()):
-        if "hgt" not in members or "num" not in members:
-            continue
         report = inspect_tile(members["hgt"], members["num"])
         for role in ("hgt", "num"):
             source_path = members[role]
