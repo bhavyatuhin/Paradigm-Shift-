@@ -13,7 +13,7 @@ from collections import Counter
 from pathlib import Path
 
 SCHEMA = "paradigm-shift.nasadem-source-manifest"
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "1.1.0"
 PRODUCT = "NASADEM_HGT"
 VERSION = "001"
 COLLECTION_ID = "C2763264762-LPCLOUD"
