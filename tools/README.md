@@ -24,6 +24,8 @@ python tools/fetch_nasadem.py \
   --output-dir data/raw/nasadem
 ```
 
+Before authenticating or downloading, run the same command with `--dry-run` to validate the researcher-selected bbox and list the complete expected 1° tile inventory with an estimated HGT+NUM byte count. Dry-run performs no login, CMR query or download. The normal command below performs the real acquisition only after the bbox is selected.
+
 The bounding box is WGS84 longitude/latitude in decimal degrees, with `west south east north` order. It must be inside the product's spatial coverage. Antimeridian-crossing requests must be split into two requests. The tool searches CMR using the exact collection concept ID `C2763264762-LPCLOUD` (rather than relying only on a product-name/version match), then independently checks that every returned granule declares that same collection ID before downloading. Missing or conflicting collection provenance fails closed. CMR returns granules whose footprints intersect the requested bounding box; the downloaded source tiles remain whole 1° tiles and are not automatically cropped to the bounding box. The tool safely extracts HGT/NUM/SWB files when packaged in ZIP archives and requires complete HGT/NUM pairs for each reported tile.
 
 Outputs:
