@@ -1041,13 +1041,22 @@ test('NASADEM acquisition manifest validates dataset identity, NUM histogram, co
   const cells = 3601 * 3601;
   const manifest = {
     schema: 'paradigm-shift.nasadem-source-manifest',
-    schemaVersion: '1.0.0',
+    schemaVersion: '1.1.0',
     dataset: {
       shortName: 'NASADEM_HGT', version: '001',
       collectionConceptId: 'C2763264762-LPCLOUD',
       doi: '10.5067/MEaSUREs/NASADEM/NASADEM_HGT.001',
       verticalReference: 'EGM96 geoid', elevationUnit: 'm',
       nativeGrid: '3601 x 3601 samples per 1-degree tile at 1 arc-second posting'
+    },
+    selection: {
+      selectedCollectionConceptId: 'C2763264762-LPCLOUD',
+      boundingBoxWgs84WestSouthEastNorth: [0, 0, 1, 1],
+      cmrGranuleConceptIds: ['G123456-LPCLOUD'],
+      cmrGranules: [{
+        conceptId: 'G123456-LPCLOUD',
+        collectionConceptId: 'C2763264762-LPCLOUD'
+      }]
     },
     tiles: [{
       tile: 'n00e000',
@@ -1094,5 +1103,14 @@ test('NASADEM acquisition manifest validates dataset identity, NUM histogram, co
   const inconsistent = structuredClone(manifest);
   inconsistent.tiles[0].quality.numClassCounts['1'] -= 1;
   assert.equal(Terrain.validateNasademManifest(inconsistent, files).ok, false);
+  const wrongGranuleCollection = structuredClone(manifest);
+  wrongGranuleCollection.selection.cmrGranules[0].collectionConceptId = 'C0000000000-LPCLOUD';
+  assert.equal(Terrain.validateNasademManifest(wrongGranuleCollection, files).ok, false);
+  const missingTile = structuredClone(manifest);
+  missingTile.selection.boundingBoxWgs84WestSouthEastNorth = [0, 0, 2, 1];
+  assert.equal(Terrain.validateNasademManifest(missingTile, files).ok, false);
+  const wrongGranuleList = structuredClone(manifest);
+  wrongGranuleList.selection.cmrGranuleConceptIds = ['G999999-LPCLOUD'];
+  assert.equal(Terrain.validateNasademManifest(wrongGranuleList, files).ok, false);
 });
 
