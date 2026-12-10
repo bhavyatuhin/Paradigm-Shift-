@@ -58,31 +58,64 @@ def tile_key(filename: str) -> str:
 
 
 def safe_extract_zip(archive: Path, destination: Path) -> list[Path]:
+    """Extract only exact-size NASADEM rasters; reject traversal and oversized members."""
     extracted: list[Path] = []
+    expected_sizes = {"hgt": HGT_BYTES, "num": NUM_BYTES, "swb": NUM_BYTES}
     with zipfile.ZipFile(archive) as zipped:
         for info in zipped.infolist():
             if info.is_dir():
                 continue
-            member = PurePosixPath(info.filename)
-            if member.is_absolute() or ".." in member.parts:
+            normalized_name = info.filename.replace("\\", "/")
+            member = PurePosixPath(normalized_name)
+            if (member.is_absolute() or ".." in member.parts
+                    or re.match(r"^[A-Za-z]:", normalized_name)):
                 raise NASADEMError(f"Unsafe path in NASADEM archive {archive.name}: {info.filename}")
-            if member.suffix.lower() not in {".hgt", ".num", ".swb"}:
+            role = member.suffix.lower().lstrip(".")
+            if role not in expected_sizes:
                 continue
+            expected_size = expected_sizes[role]
+            if info.file_size != expected_size:
+                raise NASADEMError(
+                    f"Unexpected {role.upper()} member size in {archive.name}: "
+                    f"{info.filename} declares {info.file_size} bytes, expected {expected_size}."
+                )
             target = destination / member.name
+            digest = hashlib.sha256()
+            byte_count = 0
             if target.exists():
+                if target.stat().st_size != expected_size:
+                    raise NASADEMError(f"Existing extracted file has an invalid size: {target}")
+                existing_digest = sha256_file(target)
                 with zipped.open(info) as source:
-                    existing = hashlib.sha256(target.read_bytes()).digest()
-                    incoming = hashlib.sha256(source.read()).digest()
-                if existing != incoming:
+                    while True:
+                        chunk = source.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        byte_count += len(chunk)
+                        if byte_count > expected_size:
+                            raise NASADEMError(f"Archive member exceeds its declared raster size: {info.filename}")
+                        digest.update(chunk)
+                if byte_count != expected_size or digest.hexdigest() != existing_digest:
                     raise NASADEMError(f"Conflicting archive member already exists: {target}")
                 extracted.append(target)
                 continue
+
             with zipped.open(info) as source, target.open("wb") as output:
                 while True:
                     chunk = source.read(1024 * 1024)
                     if not chunk:
                         break
+                    byte_count += len(chunk)
+                    if byte_count > expected_size:
+                        raise NASADEMError(f"Archive member exceeds its declared raster size: {info.filename}")
+                    digest.update(chunk)
                     output.write(chunk)
+            if byte_count != expected_size:
+                target.unlink(missing_ok=True)
+                raise NASADEMError(
+                    f"Truncated {role.upper()} member in {archive.name}: "
+                    f"read {byte_count} bytes, expected {expected_size}."
+                )
             extracted.append(target)
     return extracted
 
