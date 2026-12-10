@@ -1020,6 +1020,22 @@ test('planetary grids reject missing product radius and unconverted raw units', 
 });
 
 
+test('NASADEM quality summary is recomputed from paired HGT and NUM bytes', () => {
+  const summary = Terrain.summarizeNasademQuality(
+    new Int16Array([100, -32768, 300, 400]),
+    new Uint8Array([1, 1, 250, 0])
+  );
+  assert.equal(summary.ok, true);
+  assert.deepEqual(summary.numClassCounts, { '0': 1, '1': 2, '250': 1 });
+  assert.equal(summary.srtmSourceCellsNum1To23, 2);
+  assert.equal(summary.srtmSourceCellsWithNonVoidElevation, 1);
+  assert.equal(summary.srtmSourceVoidCells, 1);
+  assert.equal(summary.nonSrtmOrOtherClassCells, 1);
+  assert.equal(summary.srtmValidElevationFractionOfWholeTile, 0.25);
+  assert.equal(summary.srtmValidElevationFractionWithinNum1To23, 0.5);
+  assert.equal(Terrain.summarizeNasademQuality(new Int16Array([1]), new Uint8Array([1])).ok, false);
+});
+
 test('NASADEM acquisition manifest validates dataset identity, NUM histogram, complete paired files and checksums', () => {
   const shaHgt = 'a'.repeat(64), shaNum = 'b'.repeat(64);
   const cells = 3601 * 3601;
@@ -1045,18 +1061,31 @@ test('NASADEM acquisition manifest validates dataset identity, NUM histogram, co
         srtmSourceCellsNum1To23: cells - 2,
         srtmSourceCellsWithNonVoidElevation: cells - 3,
         srtmSourceVoidCells: 1,
-        srtmValidElevationFractionOfWholeTile: (cells - 3) / cells
+        srtmValidElevationFractionOfWholeTile: (cells - 3) / cells,
+        srtmValidElevationFractionWithinNum1To23: (cells - 3) / (cells - 2)
       }
     }]
   };
+  const sourceQuality = {
+    ok: true,
+    numClassCounts: { '1': cells - 2, '250': 1, '0': 1 },
+    srtmSourceCellsNum1To23: cells - 2,
+    srtmSourceCellsWithNonVoidElevation: cells - 3,
+    srtmSourceVoidCells: 1,
+    nonSrtmOrOtherClassCells: 1,
+    srtmValidElevationFractionOfWholeTile: (cells - 3) / cells,
+    srtmValidElevationFractionWithinNum1To23: (cells - 3) / (cells - 2)
+  };
   const files = [
     { file: 'NASADEM_HGT_n00e000.hgt', bytes: cells * 2, sha256: shaHgt },
-    { file: 'NASADEM_HGT_n00e000.num', bytes: cells, sha256: shaNum }
+    { file: 'NASADEM_HGT_n00e000.num', bytes: cells, sha256: shaNum, sourceQuality }
   ];
   const valid = Terrain.validateNasademManifest(manifest, files);
   assert.equal(valid.ok, true, valid.reason || 'NASADEM manifest unexpectedly failed validation');
   assert.deepEqual(valid.verifiedTiles, ['n00e000']);
   assert.equal(Terrain.validateNasademManifest(manifest, files.slice(0, 1)).ok, false);
+  const alteredBytesSummary = files.map((f) => f.file.endsWith('.num') ? { ...f, sourceQuality: { ...f.sourceQuality, numClassCounts: { '1': cells, '0': 1 } } } : f);
+  assert.equal(Terrain.validateNasademManifest(manifest, alteredBytesSummary).ok, false);
   assert.equal(Terrain.validateNasademManifest(manifest, files.map((f, i) => i ? f : { ...f, sha256: 'c'.repeat(64) })).ok, false);
   const altered = structuredClone(manifest);
   altered.dataset.verticalReference = 'WGS84 ellipsoid';
