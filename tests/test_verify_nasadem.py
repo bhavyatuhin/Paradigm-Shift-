@@ -206,7 +206,7 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
             data = json.loads(manifest.read_text(encoding="utf-8"))
             data["selection"]["boundingBoxWgs84WestSouthEastNorth"] = [10.0, 10.0, 11.0, 11.0]
             manifest.write_text(json.dumps(data), encoding="utf-8")
-            with self.assertRaisesRegex(VERIFY.VerificationError, "does not intersect"):
+            with self.assertRaisesRegex(VERIFY.VerificationError, "tile coverage does not match"):
                 VERIFY.verify_manifest(manifest)
 
     def test_manifest_rejects_a_different_or_missing_cmr_collection_identity(self):
