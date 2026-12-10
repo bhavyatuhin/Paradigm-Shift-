@@ -1,9 +1,10 @@
 import importlib.util
+import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / "tools" / "fetch_nasadem.py"
 SPEC = importlib.util.spec_from_file_location("fetch_nasadem", MODULE_PATH)
@@ -41,6 +42,52 @@ class NASADEMIngestionTests(unittest.TestCase):
             self.assertEqual(report["quality"]["nonSrtmOrOtherClassCells"], 1)
             self.assertEqual(report["sourceFiles"]["hgt"]["sha256"], NAS.sha256_file(hgt))
             self.assertEqual(report["independentSourceSamples"][0]["elevation_m"], 1)
+
+    def test_download_tiles_records_cmr_granules_and_verifies_extracted_pair(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = root / "NASADEM_HGT_test.zip"
+            with zipfile.ZipFile(archive, "w") as zipped:
+                zipped.writestr("nested/NASADEM_HGT_n00e000.hgt", bytes.fromhex(
+                    "0001 0002 0003 0004"
+                ))
+                zipped.writestr("nested/NASADEM_HGT_n00e000.num", bytes([1, 1, 1, 1]))
+
+            earthaccess = Mock()
+            earthaccess.search_data.return_value = [
+                {"meta": {"concept-id": "G123456-LPCLOUD"}}
+            ]
+            earthaccess.download.return_value = [str(archive)]
+            with patch.dict(sys.modules, {"earthaccess": earthaccess}), \
+                 patch.object(NAS, "TILE_SIDE", 2), \
+                 patch.object(NAS, "HGT_BYTES", 8), \
+                 patch.object(NAS, "NUM_BYTES", 4):
+                reports, archives, concept_ids = NAS.download_tiles(
+                    (90.0, 20.0, 91.0, 21.0), root / "output"
+                )
+
+            earthaccess.login.assert_called_once()
+            earthaccess.search_data.assert_called_once_with(
+                short_name=NAS.PRODUCT, version=NAS.VERSION,
+                bounding_box=(90.0, 20.0, 91.0, 21.0), count=-1
+            )
+            earthaccess.download.assert_called_once()
+            self.assertEqual(concept_ids, ["G123456-LPCLOUD"])
+            self.assertEqual([item["tile"] for item in reports], ["n00e000"])
+            self.assertEqual(reports[0]["quality"]["srtmSourceCellsWithNonVoidElevation"], 4)
+            self.assertEqual(len(archives), 1)
+            self.assertEqual(archives[0]["sha256"], NAS.sha256_file(archive))
+            self.assertTrue((root / "output" / "NASADEM_HGT_n00e000.hgt").is_file())
+            self.assertTrue((root / "output" / "NASADEM_HGT_n00e000.num").is_file())
+
+    def test_download_tiles_stops_when_cmr_returns_no_granules(self):
+        earthaccess = Mock()
+        earthaccess.search_data.return_value = []
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.dict(sys.modules, {"earthaccess": earthaccess}):
+            with self.assertRaisesRegex(NAS.NASADEMError, "returned no NASADEM_HGT"):
+                NAS.download_tiles((90.0, 20.0, 91.0, 21.0), Path(directory))
+        earthaccess.download.assert_not_called()
 
     def test_duplicate_tile_files_are_rejected_instead_of_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:
