@@ -100,22 +100,25 @@ def safe_extract_zip(archive: Path, destination: Path) -> list[Path]:
                 extracted.append(target)
                 continue
 
-            with zipped.open(info) as source, target.open("wb") as output:
-                while True:
-                    chunk = source.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    byte_count += len(chunk)
-                    if byte_count > expected_size:
-                        raise NASADEMError(f"Archive member exceeds its declared raster size: {info.filename}")
-                    digest.update(chunk)
-                    output.write(chunk)
-            if byte_count != expected_size:
+            try:
+                with zipped.open(info) as source, target.open("xb") as output:
+                    while True:
+                        chunk = source.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        byte_count += len(chunk)
+                        if byte_count > expected_size:
+                            raise NASADEMError(f"Archive member exceeds its declared raster size: {info.filename}")
+                        digest.update(chunk)
+                        output.write(chunk)
+                if byte_count != expected_size:
+                    raise NASADEMError(
+                        f"Truncated {role.upper()} member in {archive.name}: "
+                        f"read {byte_count} bytes, expected {expected_size}."
+                    )
+            except Exception:
                 target.unlink(missing_ok=True)
-                raise NASADEMError(
-                    f"Truncated {role.upper()} member in {archive.name}: "
-                    f"read {byte_count} bytes, expected {expected_size}."
-                )
+                raise
             extracted.append(target)
     return extracted
 
