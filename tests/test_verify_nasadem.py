@@ -19,6 +19,8 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
         num = root / "NASADEM_HGT_n00e000.num"
         hgt.write_bytes(struct.pack(">hhhh", 100, -32768, 250, 400))
         num.write_bytes(bytes([1, 1, 250, 0]))
+        archive = root / "NASADEM_HGT_granule.zip"
+        archive.write_bytes(b"archive fixture")
         cells = 4
         manifest = {
             "schema": VERIFY.SCHEMA,
@@ -31,6 +33,10 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
                 "verticalReference": "EGM96 geoid",
                 "elevationUnit": "m"
             },
+            "downloadedGranuleFiles": [{
+                "name": archive.name, "relativePath": archive.name,
+                "bytes": archive.stat().st_size, "sha256": VERIFY.sha256_file(archive)
+            }],
             "tiles": [{
                 "tile": "n00e000",
                 "grid": {"rows": 2, "columns": 2},
@@ -50,7 +56,8 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
                     "srtmSourceCellsWithNonVoidElevation": 1,
                     "srtmSourceVoidCells": 1,
                     "nonSrtmOrOtherClassCells": 1,
-                    "srtmValidElevationFractionOfWholeTile": 1 / cells
+                    "srtmValidElevationFractionOfWholeTile": 1 / cells,
+                    "srtmValidElevationFractionWithinNum1To23": 0.5
                 }
             }]
         }
@@ -70,6 +77,7 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
         self.assertEqual(result["tileCount"], 1)
         self.assertEqual(result["totalCells"], 4)
         self.assertEqual(result["totalEligibleCells"], 1)
+        self.assertEqual(result["downloadedFileCount"], 1)
         self.assertTrue(result["verifiedTiles"][0]["sha256Verified"])
 
     def test_source_tampering_is_detected_by_recomputed_checksum(self):
@@ -82,6 +90,20 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
             original = hgt.read_bytes()
             hgt.write_bytes(bytes([original[0] ^ 1]) + original[1:])
             with self.assertRaisesRegex(VERIFY.VerificationError, "SHA-256 checksum mismatch"):
+                VERIFY.verify_manifest(manifest)
+
+    def test_downloaded_granule_archive_checksum_is_recomputed(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(VERIFY, "TILE_SIDE", 2), \
+             patch.object(VERIFY, "CELL_COUNT", 4), \
+             patch.object(VERIFY, "HGT_BYTES", 8), \
+             patch.object(VERIFY, "NUM_BYTES", 4):
+            manifest, _, _ = self._fixture(Path(directory))
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            archive = Path(directory) / data["downloadedGranuleFiles"][0]["relativePath"]
+            original = archive.read_bytes()
+            archive.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+            with self.assertRaisesRegex(VERIFY.VerificationError, "Downloaded granule file SHA-256"):
                 VERIFY.verify_manifest(manifest)
 
     def test_manifest_quality_histogram_must_match_source_num_bytes(self):
