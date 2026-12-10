@@ -21,6 +21,7 @@ from typing import Any, Iterable
 
 PRODUCT = "NASADEM_HGT"
 VERSION = "001"
+SCHEMA_VERSION = "1.1.0"
 DOI = "10.5067/MEaSUREs/NASADEM/NASADEM_HGT.001"
 COLLECTION_CONCEPT_ID = "C2763264762-LPCLOUD"
 GUIDE_URL = "https://lpdaac.usgs.gov/documents/2237/NASADEM_User_Guide_V13.pdf"
@@ -317,7 +318,7 @@ def main(argv: list[str] | None = None) -> int:
         reports, source_archives, granule_records = download_tiles(bbox, args.output_dir)
         manifest = {
             "schema": "paradigm-shift.nasadem-source-manifest",
-            "schemaVersion": "1.0.0",
+            "schemaVersion": SCHEMA_VERSION,
             "createdAt": datetime.now(timezone.utc).isoformat(),
             "dataset": {
                 "name": "NASADEM Merged DEM Global 1 arc second V001",
