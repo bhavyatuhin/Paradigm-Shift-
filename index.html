@@ -3256,6 +3256,13 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
       if (S.pendingNum.has(k)) { const pending = S.pendingNum.get(k); p.tile.num = pending.num; p.tile.sourceFiles = p.tile.sourceFiles.concat(pending.sourceFiles || []); S.pendingNum.delete(k); }
       S.tiles.set(k, p.tile);
     }
+    S.tiles.forEach((tile) => {
+      if (!tile.num) return;
+      const quality = T.summarizeNasademQuality(tile.z, tile.num);
+      const numSource = (tile.sourceFiles || []).find((file) => file.file.toLowerCase().endsWith(".num"));
+      if (!quality.ok) S.err.push(tile.name + ": could not recompute paired HGT/NUM quality counts: " + quality.reason);
+      else if (numSource) numSource.sourceQuality = quality;
+    });
     if (S.manifest) {
       const imported = [...S.tiles.values()].flatMap((t) => t.sourceFiles || []).concat([...S.pendingNum.values()].flatMap((t) => t.sourceFiles || []));
       const check = T.validateNasademManifest(S.manifest, imported);
@@ -3269,7 +3276,7 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
         }
       });
       if (!check.ok) S.err.push("NASADEM manifest verification failed: " + check.reason);
-      else S.err.push("NASADEM manifest verified: " + check.verifiedTiles.join(", ") + ". Imported source checksums match the acquisition manifest.");
+      else S.err.push("NASADEM manifest verified: " + check.verifiedTiles.join(", ") + ". Imported HGT/NUM checksums, recomputed NUM histograms and HGT/NUM valid/void counts match the acquisition manifest.");
     }
     S.ran = false; EV.render();
   }
@@ -3293,7 +3300,7 @@ if(reduced)document.querySelectorAll(".rv").forEach(e=>e.classList.add("on"));
     w.append(h("div", { class: "rcr" }, h("p", { class: "def" }, h("b", { text: D.name }), `. ${D.provider}. Version ${D.version}. DOI ${D.doi}. `, h("a", { href: D.sourceUrl, target: "_blank", rel: "noopener noreferrer", text: "Product page" }), `. ${D.resolution}; ${D.coverage}; ${D.verticalDatum}; acquisition ${D.acquisition}. Licence: ${D.licence}.`),
       h("p", { class: "def", text: "Not verified: any no-login endpoint that returns elevation numbers for a coordinate (none was found, so this tool does not fetch). Download .hgt tiles from the product page (NASA Earthdata Login is typically required) and import them here; they are read locally and never uploaded. Map tiles and imagery are never used as elevation." })));
     const tin = h("input", { type: "file", id: "tnfile", multiple: "", accept: ".hgt,.num,.json", "aria-label": "NASADEM tiles and acquisition manifest" }); tin.onchange = () => importTiles([...tin.files]);
-    w.append(h("h3", { class: "ewh3", text: "1. Import NASADEM_HGT tiles" }), tin, h("p", { class: "def", text: "Import the downloaded HGT, matching NUM, and nasadem-source-manifest.json together. The manifest verifies dataset identity, per-file SHA-256 checksums, complete tile pairing and reconciled NUM class counts. Files are read locally and never uploaded. Other grids (for example 3 arc-second SRTM) are refused." }));
+    w.append(h("h3", { class: "ewh3", text: "1. Import NASADEM_HGT tiles" }), tin, h("p", { class: "def", text: "Import the downloaded HGT, matching NUM, and nasadem-source-manifest.json together. The manifest verifies dataset identity, per-file SHA-256 checksums, complete tile pairing, recomputed NUM histograms and HGT/NUM valid/void counts. Files are read locally and never uploaded. Other grids (for example 3 arc-second SRTM) are refused." }));
     if (S.err.length) w.append(h("ul", { class: "def tnerr", id: "tnerr" }, S.err.map((e) => h("li", { text: e }))));
     if (S.tiles.size) { const tb = h("tbody"); [...S.tiles.values()].forEach((t) => { const rm = h("button", { class: "btn g", type: "button", text: "Remove" }); rm.onclick = () => { S.tiles.delete(t.lat0 + "," + t.lon0); S.ran = false; EV.render(); }; tb.append(h("tr", null, [t.name, `${T.tileName(t.lat0, t.lon0)} (${t.lat0} to ${t.lat0 + 1} N, ${t.lon0} to ${t.lon0 + 1} E)`, (t.bytes / 1e6).toFixed(1) + " MB", t.voids + " void samples", t.num ? ".num loaded" : "no .num"].map((x) => h("td", { text: x })), h("td", null, rm))); }); w.append(h("div", { class: "ewtw" }, h("table", { class: "ewt", id: "tntiles" }, h("thead", null, h("tr", null, ["File", "Tile", "Size", "Voids", "Source layer", ""].map((x) => h("th", { text: x })))), tb))); }
     if (S.tiles.size > 6) w.append(h("p", { class: "def", text: "Many tiles are loaded; each uses about 26 MB (plus 13 MB for a .num). Remove tiles you no longer need." }));
