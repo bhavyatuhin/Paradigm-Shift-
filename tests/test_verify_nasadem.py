@@ -79,7 +79,8 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
              patch.object(VERIFY, "HGT_BYTES", 8), \
              patch.object(VERIFY, "NUM_BYTES", 4):
             manifest, hgt, _ = self._fixture(Path(directory))
-            hgt.write_bytes(hgt.read_bytes()[:-1] + b"\\x01")
+            original = hgt.read_bytes()
+            hgt.write_bytes(bytes([original[0] ^ 1]) + original[1:])
             with self.assertRaisesRegex(VERIFY.VerificationError, "SHA-256 checksum mismatch"):
                 VERIFY.verify_manifest(manifest)
 
