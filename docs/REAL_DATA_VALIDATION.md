@@ -78,6 +78,6 @@ The NASADEM acquisition path now queries the exact CMR collection concept ID `C2
 No genuine NASADEM footprint has yet been acquired for this experiment. The Earth footprint must be explicitly selected and recorded before acquisition. The downloader retrieves complete 1° source tiles intersecting the requested bbox; it does not silently crop those source files to the bbox. Earthdata credentials must remain outside source control and logs.
 
 The MOLA workflow artifact and its verification outputs are retained in the GitHub Actions run:
-https://github.com/bhavyatuhin/Paradigm-Shift-/actions/runs/48613345182
+https://github.com/bhavyatuhin/Paradigm-Shift-/actions/runs/48614972953
 
 The real source binaries are not committed to the repository. Their PDS product identity and checksums are recorded above and in the workflow artifact manifest.
