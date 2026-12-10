@@ -163,6 +163,13 @@ def verify_manifest(manifest_path: Path) -> dict:
     if manifest.get("schema") != SCHEMA or manifest.get("schemaVersion") != SCHEMA_VERSION:
         raise VerificationError("Unsupported NASADEM manifest schema or version")
     dataset = manifest.get("dataset") or {}
+    selection = manifest.get("selection") or {}
+    if selection.get("selectedCollectionConceptId") != COLLECTION_ID:
+        raise VerificationError("Manifest selection does not identify the exact NASADEM CMR collection")
+    granule_ids = selection.get("cmrGranuleConceptIds")
+    if (not isinstance(granule_ids, list)
+            or any(not isinstance(item, str) or not item.startswith("G") for item in granule_ids)):
+        raise VerificationError("Manifest CMR granule concept IDs are missing or malformed")
     if (dataset.get("shortName") != PRODUCT or dataset.get("version") != VERSION
             or dataset.get("collectionConceptId") != COLLECTION_ID or dataset.get("doi") != DOI
             or dataset.get("verticalReference") != "EGM96 geoid"
