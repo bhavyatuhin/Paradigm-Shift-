@@ -80,6 +80,10 @@ def verify(args: argparse.Namespace) -> dict:
     if manifest.get("countMask", {}).get("minimumObservationsPerBin") != args.min_count:
         raise AssertionError("Manifest observation-count threshold differs from the verifier threshold.")
 
+    uncertainty = manifest.get("measurementUncertainty") or {}
+    if (uncertainty.get("status") != "not_provided"
+            or "MEGC counts are not an uncertainty estimate" not in uncertainty.get("reason", "")):
+        raise AssertionError("Manifest must explicitly state that MOLA per-bin vertical uncertainty is not provided.")
     row_start = max(0, math.ceil(line_offset - 1 - (lat_max - center_lat) * resolution - 1e-10))
     row_end = min(lines - 1, math.floor(line_offset - 1 - (lat_min - center_lat) * resolution + 1e-10))
     col_start = max(0, math.ceil(sample_offset - 1 + (lon_min - center_lon) * resolution - 1e-10))
