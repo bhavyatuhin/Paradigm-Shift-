@@ -78,13 +78,33 @@ class NASADEMIngestionTests(unittest.TestCase):
                 bounding_box=(90.0, 20.0, 91.0, 21.0), count=-1
             )
             earthaccess.download.assert_called_once()
-            self.assertEqual(concept_ids, ["G123456-LPCLOUD"])
+            self.assertEqual(concept_ids, [{
+                "conceptId": "G123456-LPCLOUD",
+                "collectionConceptId": NAS.COLLECTION_CONCEPT_ID
+            }])
             self.assertEqual([item["tile"] for item in reports], ["n00e000"])
             self.assertEqual(reports[0]["quality"]["srtmSourceCellsWithNonVoidElevation"], 4)
             self.assertEqual(len(archives), 1)
             self.assertEqual(archives[0]["sha256"], NAS.sha256_file(archive))
             self.assertTrue((root / "output" / "NASADEM_HGT_n00e000.hgt").is_file())
             self.assertTrue((root / "output" / "NASADEM_HGT_n00e000.num").is_file())
+
+    def test_cmr_granule_provenance_requires_unique_lpccloud_concept_ids(self):
+        valid = {"meta": {
+            "concept-id": "G123456-LPCLOUD",
+            "collection-concept-id": NAS.COLLECTION_CONCEPT_ID,
+            "native-id": "NASADEM_HGT_n00e000"
+        }}
+        records = NAS._granule_provenance([valid])
+        self.assertEqual(records[0]["conceptId"], "G123456-LPCLOUD")
+        self.assertEqual(records[0]["nativeId"], "NASADEM_HGT_n00e000")
+        with self.assertRaisesRegex(NAS.NASADEMError, "valid LPCLOUD granule concept ID"):
+            NAS._granule_provenance([{"meta": {
+                "collection-concept-id": NAS.COLLECTION_CONCEPT_ID,
+                "concept-id": "not-a-granule"
+            }}])
+        with self.assertRaisesRegex(NAS.NASADEMError, "duplicate granule concept ID"):
+            NAS._granule_provenance([valid, valid])
 
     def test_download_tiles_rejects_granules_from_another_collection(self):
         earthaccess = Mock()
