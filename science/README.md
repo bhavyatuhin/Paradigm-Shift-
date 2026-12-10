@@ -112,3 +112,9 @@ The distance remains an approximation based on 21 equally spaced empirical quant
 The conservative source policy admits only NUM classes 1–23 with non-void HGT values. Water, all other source/fill classes, interpolation, quad-edge averaging, ERROR and missing quality classes are excluded from this comparison subset but remain visible in the quality histogram. HGT merged elevations are metres relative to EGM96. The acquisition utility does not select the research footprint, reproject, resample or calculate terrain metrics; paired source tiles are imported into the existing `EAETerrain` parser and common-scale analysis workflow.
 
 A real NASA Earthdata-authenticated retrieval and footprint-level integration check remain outstanding. Unit tests of the acquisition utility use small synthetic byte fixtures only.
+
+## NASADEM browser import verification
+
+The browser importer computes the NUM class histogram directly from each imported NUM byte array and recomputes the SRTM-source, non-void and void counts from the paired HGT/NUM arrays. It compares those byte-derived values and fractions with the acquisition manifest before marking a tile's source files as manifest-verified. A matching SHA-256 digest alone is not treated as proof that the manifest's quality statistics are correct.
+
+The separate Python verifier also reopens the original downloaded granule files and independently checks archive checksums, HGT/NUM bytes, class histograms, source counts, fractions and selected sample values. These checks establish internal consistency and file integrity; they do not provide a digital signature or independently authenticate who created a manifest. Preserve the original NASA Earthdata/LP DAAC granule identifiers and source records with any research output.
