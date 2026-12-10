@@ -194,11 +194,14 @@ def _granule_identifier(granule: Any) -> str | None:
     return meta.get("concept-id") or meta.get("native-id")
 
 
-def _validate_granule_collection(granules: Iterable[Any]) -> None:
-    """Fail closed unless every CMR result proves the requested collection."""
+def _granule_provenance(granules: Iterable[Any]) -> list[dict[str, Any]]:
+    """Capture the CMR identity fields that justify the selected source collection."""
+    records: list[dict[str, Any]] = []
+    seen: set[str] = set()
     for granule in granules:
         metadata = _granule_metadata(granule)
         collection_id = metadata.get("collection-concept-id")
+        concept_id = metadata.get("concept-id")
         if collection_id != COLLECTION_CONCEPT_ID:
             identifier = _granule_identifier(granule) or "<unknown granule>"
             raise NASADEMError(
@@ -206,6 +209,31 @@ def _validate_granule_collection(granules: Iterable[Any]) -> None:
                 f"{collection_id or '<missing collection ID>'}, expected "
                 f"{COLLECTION_CONCEPT_ID}. Refusing mixed or unverifiable source data."
             )
+        if not isinstance(concept_id, str) or not re.fullmatch(r"G\\d+-LPCLOUD", concept_id):
+            raise NASADEMError("CMR returned a granule without a valid LPCLOUD granule concept ID.")
+        if concept_id in seen:
+            raise NASADEMError(f"CMR returned duplicate granule concept ID {concept_id}.")
+        seen.add(concept_id)
+        record: dict[str, Any] = {
+            "conceptId": concept_id,
+            "collectionConceptId": collection_id,
+        }
+        optional_fields = {
+            "nativeId": "native-id",
+            "producerGranuleId": "producer-granule-id",
+            "granuleUr": "granule-ur",
+            "timeStart": "time-start",
+            "timeEnd": "time-end",
+            "updated": "updated",
+        }
+        for output_key, metadata_key in optional_fields.items():
+            value = metadata.get(metadata_key)
+            if isinstance(value, str) and value:
+                record[output_key] = value
+        records.append(record)
+    if not records:
+        raise NASADEMError("NASA CMR returned no granules with verifiable concept IDs.")
+    return sorted(records, key=lambda item: item["conceptId"])
 
 
 def download_tiles(
@@ -229,7 +257,7 @@ def download_tiles(
         raise NASADEMError(
             "NASA CMR returned no NASADEM_HGT V001 granules for the requested bounding box"
         )
-    _validate_granule_collection(granules)
+    granule_records = _granule_provenance(granules)
     downloaded = earthaccess.download(
         granules, local_path=str(raw_dir), threads=2, show_progress=True
     )
@@ -260,11 +288,7 @@ def download_tiles(
          "bytes": path.stat().st_size, "sha256": sha256_file(path)}
         for path in paths if path.is_file()
     ]
-    concept_ids = sorted({
-        identifier for granule in granules
-        if (identifier := _granule_identifier(granule))
-    })
-    return reports, archive_reports, concept_ids
+    return reports, archive_reports, granule_records
 
 
 def parse_bbox(values: Iterable[str]) -> tuple[float, float, float, float]:
@@ -290,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         bbox = parse_bbox(args.bbox)
-        reports, source_archives, granule_concept_ids = download_tiles(bbox, args.output_dir)
+        reports, source_archives, granule_records = download_tiles(bbox, args.output_dir)
         manifest = {
             "schema": "paradigm-shift.nasadem-source-manifest",
             "schemaVersion": "1.0.0",
@@ -312,7 +336,8 @@ def main(argv: list[str] | None = None) -> int:
                 "boundingBoxWgs84WestSouthEastNorth": list(bbox),
                 "selectionMethod": "NASA CMR granule search constrained by the exact collection concept ID and explicitly supplied bbox",
                 "selectedCollectionConceptId": COLLECTION_CONCEPT_ID,
-                "cmrGranuleConceptIds": granule_concept_ids,
+                "cmrGranuleConceptIds": [item["conceptId"] for item in granule_records],
+                "cmrGranules": granule_records,
             },
             "downloadedGranuleFiles": source_archives,
             "qualityPolicy": "Only NUM classes 1-23 with non-void HGT values are eligible for conservative SRTM-source terrain comparisons; all other classes are retained in counts but excluded.",
