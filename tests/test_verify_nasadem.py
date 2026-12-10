@@ -38,6 +38,10 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
                 "verticalReference": "EGM96 geoid",
                 "elevationUnit": "m"
             },
+            "selection": {
+                "selectedCollectionConceptId": VERIFY.COLLECTION_ID,
+                "cmrGranuleConceptIds": ["G123456-LPCLOUD"]
+            },
             "downloadedGranuleFiles": [{
                 "name": archive.name, "relativePath": archive.name,
                 "bytes": archive.stat().st_size, "sha256": VERIFY.sha256_file(archive)
@@ -156,6 +160,19 @@ class NASADEMIndependentVerificationTests(unittest.TestCase):
             original = archive.read_bytes()
             archive.write_bytes(bytes([original[0] ^ 1]) + original[1:])
             with self.assertRaisesRegex(VERIFY.VerificationError, "Downloaded granule file SHA-256"):
+                VERIFY.verify_manifest(manifest)
+
+    def test_manifest_rejects_a_different_or_missing_cmr_collection_identity(self):
+        with tempfile.TemporaryDirectory() as directory, \\
+             patch.object(VERIFY, "TILE_SIDE", 2), \\
+             patch.object(VERIFY, "CELL_COUNT", 4), \\
+             patch.object(VERIFY, "HGT_BYTES", 8), \\
+             patch.object(VERIFY, "NUM_BYTES", 4):
+            manifest, _, _ = self._fixture(Path(directory))
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            data["selection"]["selectedCollectionConceptId"] = "C0000000000-LPCLOUD"
+            manifest.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(VERIFY.VerificationError, "exact NASADEM CMR collection"):
                 VERIFY.verify_manifest(manifest)
 
     def test_manifest_quality_histogram_must_match_source_num_bytes(self):
