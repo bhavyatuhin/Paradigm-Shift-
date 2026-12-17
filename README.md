@@ -10,6 +10,8 @@
 
 ## What is implemented on `scientific-rebuild`
 
+- A manual NASADEM real-data pilot workflow that accepts a researcher-selected WGS84 footprint, authenticates with repository secrets, downloads genuine HGT/NUM granules, independently verifies the manifest and publishes a 30-day artifact. See [the pilot runbook](docs/NASADEM_PILOT_RUNBOOK.md).
+
 - Independently testable observation, unit-normalization, temporal, uncertainty, provenance, matching, profile, reporting and NASADEM terrain modules under `science/`.
 - A deterministic matching engine that distinguishes similarity, evidence coverage, data quality and mission-suitability constraints. Missing, invalid, incompatible and synthetic observations are not silently scored as zero.
 - Terrain derivatives that record native cell spacing, requested physical baseline, achieved directional baselines and output sampling spacing.
