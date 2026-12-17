@@ -1,0 +1,94 @@
+name: NASADEM real-data pilot
+
+on:
+  workflow_dispatch:
+    inputs:
+      west:
+        description: "Researcher-selected WGS84 west longitude (decimal degrees)"
+        required: true
+        type: string
+      south:
+        description: "Researcher-selected WGS84 south latitude (decimal degrees)"
+        required: true
+        type: string
+      east:
+        description: "Researcher-selected WGS84 east longitude (decimal degrees)"
+        required: true
+        type: string
+      north:
+        description: "Researcher-selected WGS84 north latitude (decimal degrees)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nasadem-pilot-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  acquire-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      WEST: ${{ inputs.west }}
+      SOUTH: ${{ inputs.south }}
+      EAST: ${{ inputs.east }}
+      NORTH: ${{ inputs.north }}
+      EARTHDATA_USERNAME: ${{ secrets.NASA_EARTHDATA_USERNAME }}
+      EARTHDATA_PASSWORD: ${{ secrets.NASA_EARTHDATA_PASSWORD }}
+    steps:
+      - name: Check out selected scientific branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate selected footprint and show exact tile inventory
+        run: |
+          set -euo pipefail
+          python tools/fetch_nasadem.py \
+            --bbox "$WEST" "$SOUTH" "$EAST" "$NORTH" \
+            --output-dir artifacts/nasadem --dry-run
+      - name: Confirm NASA Earthdata credentials are configured
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$EARTHDATA_USERNAME" || -z "$EARTHDATA_PASSWORD" ]]; then
+            echo "::error::Add NASA_EARTHDATA_USERNAME and NASA_EARTHDATA_PASSWORD as GitHub Actions secrets before running this workflow."
+            exit 1
+          fi
+      - name: Install acquisition dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-data.txt
+      - name: Configure temporary Earthdata authentication
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          printf 'machine urs.earthdata.nasa.gov login %s password %s\n' \
+            "$EARTHDATA_USERNAME" "$EARTHDATA_PASSWORD" > "$HOME/.netrc"
+          chmod 600 "$HOME/.netrc"
+      - name: Acquire genuine NASADEM HGT and NUM source tiles
+        run: |
+          set -euo pipefail
+          python tools/fetch_nasadem.py \
+            --bbox "$WEST" "$SOUTH" "$EAST" "$NORTH" \
+            --output-dir artifacts/nasadem
+      - name: Independently verify source files and manifest
+        run: |
+          set -euo pipefail
+          python tools/verify_nasadem.py \
+            --manifest artifacts/nasadem/nasadem-source-manifest.json
+      - name: Remove temporary authentication material
+        if: always()
+        run: rm -f "$HOME/.netrc"
+      - name: Upload original source files, manifest and verification-ready bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: nasadem-real-data-pilot
+          path: artifacts/nasadem/
+          if-no-files-found: error
+          retention-days: 30
